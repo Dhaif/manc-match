@@ -252,17 +252,17 @@ export default function MancMatch() {
 
           {data && (
             <p className="mt-8 text-xs text-muted-foreground">
-              Places from{" "}
+              Place names, ratings and review counts from{" "}
               <a
                 className="underline underline-offset-2"
-                href="https://www.openstreetmap.org/copyright"
+                href="https://www.google.com/maps"
                 target="_blank"
                 rel="noreferrer"
               >
-                OpenStreetMap
-              </a>{" "}
-              contributors, snapshot {data.generatedAt}. Restaurants are counted, not rated: use
-              the Ratings button on an area to check reviews.
+                Google
+              </a>
+              , snapshot {data.generatedAt}. Highly rated restaurants are {data.highlyRatedMin}{" "}
+              stars or higher.
             </p>
           )}
         </div>

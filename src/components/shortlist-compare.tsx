@@ -33,7 +33,7 @@ export function ShortlistCompare({ results, hasCriteria, weights, onSelect, onRe
     const values = results.map(pick);
     return lowest ? Math.min(...values) : Math.max(...values);
   };
-  const cols = { gridTemplateColumns: `6.5rem repeat(${results.length}, minmax(0, 1fr))` };
+  const cols = { gridTemplateColumns: `7.5rem repeat(${results.length}, minmax(0, 1fr))` };
   const rows = [...CATEGORIES].sort((a, b) => weights[b.id] - weights[a.id]);
 
   return (

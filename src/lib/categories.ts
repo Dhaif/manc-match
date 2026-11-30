@@ -42,10 +42,13 @@ export type Category = {
 
 const WALK = 800;
 
+/** Star rating a restaurant needs before it counts. Shared with scripts/fetch-places.mjs. */
+export const HIGHLY_RATED_MIN = 4.5;
+
 export const CATEGORIES: Category[] = [
   { id: "bakery", label: "Bakeries", singular: "bakery", plural: "bakeries", color: "#d97706", icon: Croissant, radius: WALK },
   { id: "coffee", label: "Coffee spots", singular: "café", plural: "cafés", color: "#92400e", icon: Coffee, radius: WALK },
-  { id: "restaurant", label: "Restaurants", singular: "restaurant", plural: "restaurants", color: "#e11d48", icon: UtensilsCrossed, radius: WALK },
+  { id: "restaurant", label: "Highly rated restaurants", singular: "highly rated restaurant", plural: "highly rated restaurants", color: "#e11d48", icon: UtensilsCrossed, radius: WALK },
   { id: "pub", label: "Pubs & bars", singular: "pub or bar", plural: "pubs & bars", color: "#7c3aed", icon: Wine, radius: WALK },
   { id: "gym", label: "Gyms & fitness", singular: "gym", plural: "gyms", color: "#0891b2", icon: Dumbbell, radius: WALK },
   { id: "park", label: "Parks & green", singular: "park", plural: "parks", color: "#16a34a", icon: Trees, radius: 1200 },

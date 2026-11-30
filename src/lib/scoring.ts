@@ -8,12 +8,21 @@ import {
   type Weights,
 } from "./categories";
 
-/** [lng, lat, name, cuisine?] */
-export type Place = [number, number, string, string?];
+export type Place = {
+  lng: number;
+  lat: number;
+  name: string;
+  /** Null when Google has no star rating, which is common for parks and stops. */
+  rating: number | null;
+  reviews: number;
+  cuisine?: string;
+};
 
 export type PlacesData = {
   generatedAt: string;
   source: string;
+  /** Restaurants at or above this rating are the only ones stored. */
+  highlyRatedMin: number;
   categories: Record<CategoryId, Place[]>;
 };
 
@@ -63,7 +72,30 @@ export function cycleMinutes(area: Area, destinationId: string) {
 }
 
 export function placesNear(area: Area, places: Place[], radius: number) {
-  return places.filter(([lng, lat]) => distanceMetres(area.lat, area.lng, lat, lng) <= radius);
+  return places.filter((place) => distanceMetres(area.lat, area.lng, place.lat, place.lng) <= radius);
+}
+
+export function formatRating(place: Place) {
+  if (place.rating == null) return "";
+  const stars = place.rating.toFixed(1);
+  if (place.reviews <= 0) return stars;
+  const word = place.reviews === 1 ? "review" : "reviews";
+  return `${stars} · ${place.reviews.toLocaleString("en-GB")} ${word}`;
+}
+
+export function formatPlace(place: Place) {
+  const rating = formatRating(place);
+  return rating ? `${place.name} · ${rating}` : place.name;
+}
+
+/** Best-known places first, so a short list is the ones people mean. */
+export function byRating(places: Place[]) {
+  return [...places].sort(
+    (a, b) =>
+      (b.rating ?? -1) - (a.rating ?? -1) ||
+      b.reviews - a.reviews ||
+      a.name.localeCompare(b.name, "en-GB"),
+  );
 }
 
 /** Counts what is near each area. Depends only on the data, not on preferences. */
@@ -77,7 +109,7 @@ export function buildAreaStats(data: PlacesData): Record<string, AreaStats> {
       const near = placesNear(area, data.categories[cat.id] ?? [], cat.radius);
       row[cat.id] = near.length;
       if (cat.id === "restaurant") {
-        cuisines[area.id] = new Set(near.map((p) => p[3]).filter(Boolean)).size;
+        cuisines[area.id] = new Set(near.map((p) => p.cuisine).filter(Boolean)).size;
       }
     }
     counts[area.id] = row;

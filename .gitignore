@@ -42,3 +42,6 @@ next-env.d.ts
 
 # copied from maplibre-gl by scripts/copy-map-worker.mjs
 /public/maplibre-gl-worker.mjs
+
+# Google Places response cache (scripts/fetch-places.mjs)
+/scripts/.cache/

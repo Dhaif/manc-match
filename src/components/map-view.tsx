@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { AREAS, type Area } from "@/lib/areas";
 import { CATEGORIES, CATEGORY_BY_ID, type CategoryId } from "@/lib/categories";
-import { matchColor, type AreaResult, type PlacesData } from "@/lib/scoring";
+import { formatRating, matchColor, type AreaResult, type PlacesData } from "@/lib/scoring";
 
 const STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
 maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
@@ -75,11 +75,16 @@ function placeFeatures(data: PlacesData | null, active: CategoryId[]) {
   if (data) {
     for (const id of active) {
       const cat = CATEGORY_BY_ID[id];
-      for (const [lng, lat, name, cuisine] of data.categories[id] ?? []) {
+      for (const place of data.categories[id] ?? []) {
         features.push({
           type: "Feature",
-          geometry: { type: "Point", coordinates: [lng, lat] },
-          properties: { name, kind: cuisine || cat.singular, color: cat.color },
+          geometry: { type: "Point", coordinates: [place.lng, place.lat] },
+          properties: {
+            name: place.name,
+            kind: place.cuisine || cat.singular,
+            ratingLabel: formatRating(place),
+            color: cat.color,
+          },
         });
       }
     }
@@ -198,13 +203,22 @@ export function MapView({ results, hasCriteria, data, activeCategories, selected
       map.on("click", (event) => {
         const dots = map.queryRenderedFeatures(event.point, { layers: ["places-dots"] });
         if (dots.length) {
-          const { name, kind } = dots[0].properties as { name: string; kind: string };
+          const { name, kind, ratingLabel } = dots[0].properties as {
+            name: string;
+            kind: string;
+            ratingLabel?: string;
+          };
           const node = document.createElement("div");
           const title = document.createElement("strong");
           title.textContent = name || "Unnamed spot";
           const sub = document.createElement("span");
           sub.textContent = kind;
           node.append(title, sub);
+          if (ratingLabel) {
+            const rating = document.createElement("em");
+            rating.textContent = ratingLabel;
+            node.append(rating);
+          }
           new maplibregl.Popup({ closeButton: false, offset: 10, className: "place-popup" })
             .setLngLat(event.lngLat)
             .setDOMContent(node)

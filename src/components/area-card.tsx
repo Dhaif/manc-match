@@ -7,7 +7,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DESTINATIONS } from "@/lib/areas";
 import { CATEGORIES, type Weights } from "@/lib/categories";
-import { matchColor, placesNear, type AreaResult, type PlacesData } from "@/lib/scoring";
+import {
+  byRating,
+  formatPlace,
+  matchColor,
+  placesNear,
+  type AreaResult,
+  type PlacesData,
+} from "@/lib/scoring";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -49,16 +56,15 @@ export function AreaCard({
     return wanted
       .map((cat) => ({
         cat,
-        names: placesNear(area, data.categories[cat.id] ?? [], cat.radius)
-          .map((p) => p[2])
-          .filter(Boolean)
-          .slice(0, 4),
+        names: byRating(placesNear(area, data.categories[cat.id] ?? [], cat.radius))
+          .slice(0, 4)
+          .map((place) => formatPlace(place)),
       }))
       .filter((p) => p.names.length > 0);
   }, [rows, weights, area, data]);
 
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-    `restaurants in ${area.name}, Manchester`,
+    `highly rated restaurants in ${area.name}, Manchester`,
   )}`;
 
   return (
@@ -149,8 +155,9 @@ export function AreaCard({
           })}
         </ul>
         <p className="text-xs text-muted-foreground">
-          Counts are places within a 10-minute walk of the centre (15 for parks)
-          {stats.cuisines > 1 ? `, covering ${stats.cuisines} cuisines` : ""}.
+          Counts are places within a 10-minute walk of the centre (15 for parks). Highly rated
+          restaurants are {data.highlyRatedMin} stars or higher
+          {stats.cuisines > 1 ? ` and cover ${stats.cuisines} cuisines` : ""}.
         </p>
 
         {picks.length > 0 && (

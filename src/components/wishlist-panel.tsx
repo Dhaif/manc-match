@@ -15,6 +15,7 @@ import { COMMUTE_MAX, COMMUTE_MIN, DESTINATIONS, RENT_MAX, RENT_MIN } from "@/li
 import {
   CATEGORIES,
   CATEGORY_IDS,
+  HIGHLY_RATED_MIN,
   PRESETS,
   WEIGHT_LABELS,
   emptyWeights,
@@ -149,7 +150,8 @@ export function WishlistPanel({ prefs, onChange }: Props) {
           })}
         </ul>
         <p className="text-xs text-muted-foreground">
-          &ldquo;Must have&rdquo; counts double and rules out areas with none nearby.
+          &ldquo;Must have&rdquo; counts double and rules out areas with none nearby. Highly rated
+          restaurants are {HIGHLY_RATED_MIN} stars or higher.
         </p>
       </section>
 

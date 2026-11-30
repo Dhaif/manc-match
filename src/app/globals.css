@@ -214,10 +214,16 @@
   flex-direction: column;
   font-size: 0.8rem;
 }
-.place-popup .maplibregl-popup-content span {
+.place-popup .maplibregl-popup-content span,
+.place-popup .maplibregl-popup-content em {
   font-size: 0.72rem;
   color: #78716c;
+}
+.place-popup .maplibregl-popup-content span {
   text-transform: capitalize;
+}
+.place-popup .maplibregl-popup-content em {
+  font-style: normal;
 }
 
 [data-far="true"] .area-marker .far-hidden {
