@@ -66,11 +66,6 @@ export function placesNear(area: Area, places: Place[], radius: number) {
   return places.filter(([lng, lat]) => distanceMetres(area.lat, area.lng, lat, lng) <= radius);
 }
 
-function percentile(values: number[], p: number) {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))];
-}
-
 /** Counts what is near each area. Depends only on the data, not on preferences. */
 export function buildAreaStats(data: PlacesData): Record<string, AreaStats> {
   const counts: Record<string, Record<CategoryId, number>> = {};
@@ -88,18 +83,18 @@ export function buildAreaStats(data: PlacesData): Record<string, AreaStats> {
     counts[area.id] = row;
   }
 
-  // The 85th-percentile area sets the bar for "plenty", so the city centre
-  // does not flatten every suburb to zero.
-  const reference = {} as Record<CategoryId, number>;
+  const best = {} as Record<CategoryId, number>;
   for (const id of CATEGORY_IDS) {
-    reference[id] = Math.max(1, percentile(AREAS.map((a) => counts[a.id][id]), 0.85));
+    best[id] = Math.max(1, ...AREAS.map((a) => counts[a.id][id]));
   }
 
+  // Log scale: the tenth bakery matters less than the first, and the city
+  // centre's sheer density does not flatten every suburb to zero.
   const stats: Record<string, AreaStats> = {};
   for (const area of AREAS) {
     const strength = {} as Record<CategoryId, number>;
     for (const id of CATEGORY_IDS) {
-      strength[id] = Math.min(1, Math.sqrt(counts[area.id][id] / reference[id]));
+      strength[id] = Math.log1p(counts[area.id][id]) / Math.log1p(best[id]);
     }
     stats[area.id] = { counts: counts[area.id], strength, cuisines: cuisines[area.id] ?? 0 };
   }

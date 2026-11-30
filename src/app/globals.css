@@ -219,3 +219,16 @@
   color: #78716c;
   text-transform: capitalize;
 }
+
+[data-far="true"] .area-marker .far-hidden {
+  display: none;
+}
+[data-far="true"] .area-marker[data-bare="true"] > span {
+  width: 0.7rem;
+  height: 0.7rem;
+  padding: 0;
+  background: #d6d3d1;
+}
+[data-far="true"] .area-marker[data-podium="true"]:not([data-selected="true"]) > span {
+  padding-right: 0.45rem;
+}

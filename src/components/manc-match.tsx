@@ -168,9 +168,9 @@ export default function MancMatch() {
           </div>
 
           {podium.length > 0 && (
-            <ol className="flex gap-1.5" aria-label="Top matches">
+            <ol className="flex flex-wrap gap-1.5" aria-label="Top matches">
               {podium.map((r, i) => (
-                <li key={r.area.id} className="min-w-0 flex-1">
+                <li key={r.area.id} className="min-w-0">
                   <button
                     type="button"
                     onClick={() => select(r.area.id)}
@@ -277,7 +277,7 @@ export default function MancMatch() {
           selectedId={selected}
           onSelect={select}
         />
-        {card("absolute bottom-6 left-4 hidden max-h-[calc(100%-6rem)] w-[22rem] lg:flex")}
+        {card("absolute bottom-6 left-4 z-10 hidden max-h-[calc(100%-6rem)] w-[22rem] lg:flex")}
       </main>
     </div>
   );

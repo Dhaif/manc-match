@@ -11,7 +11,11 @@ import { CATEGORIES, CATEGORY_BY_ID, type CategoryId } from "@/lib/categories";
 import { matchColor, type AreaResult, type PlacesData } from "@/lib/scoring";
 
 const STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
+maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
+
 const HOME = { center: [-2.262, 53.447] as [number, number], zoom: 10.4 };
+/** Below this zoom, unranked area names are hidden to keep the centre legible. */
+const NAME_ZOOM = 11.8;
 
 type Props = {
   results: AreaResult[];
@@ -86,9 +90,12 @@ function markerLabel(r: AreaResult, hasCriteria: boolean, selected: boolean) {
     rank.textContent = String(r.rank);
     el.append(rank);
   }
-  if (podium || selected || !hasCriteria) {
+  const prominent = podium || selected;
+  if (prominent || !hasCriteria) {
     const name = document.createElement("span");
     name.textContent = r.area.name;
+    // Zoomed out, only the selected area keeps its name so the centre stays legible.
+    if (!selected) name.className = "far-hidden";
     el.append(name);
   }
   if (hasCriteria && !r.excluded) {
@@ -178,7 +185,7 @@ export function MapView({ results, hasCriteria, data, activeCategories, selected
           onSelectRef.current(area.id);
         });
         markersRef.current[area.id] = el;
-        new maplibregl.Marker({ element: el, anchor: "center" })
+        new maplibregl.Marker({ element: el, anchor: area.labelAnchor ?? "center" })
           .setLngLat([area.lng, area.lat])
           .addTo(map);
       }
@@ -206,6 +213,12 @@ export function MapView({ results, hasCriteria, data, activeCategories, selected
         map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
         map.on("mouseleave", layer, () => (map.getCanvas().style.cursor = ""));
       }
+
+      const markFar = () => {
+        map.getContainer().dataset.far = String(map.getZoom() < NAME_ZOOM);
+      };
+      map.on("zoom", markFar);
+      markFar();
 
       setReady(true);
     });
@@ -236,6 +249,7 @@ export function MapView({ results, hasCriteria, data, activeCategories, selected
       el.dataset.podium = String(podium);
       el.dataset.selected = String(selected);
       el.dataset.excluded = String(Boolean(r.excluded));
+      el.dataset.bare = String(!hasCriteria && !selected);
       el.style.setProperty("--match", r.excluded || !hasCriteria ? "#a8a29e" : matchColor(r.match));
       el.style.zIndex = String(selected ? 400 : podium ? 300 - r.rank : 200 - r.rank);
       el.setAttribute(
@@ -261,13 +275,17 @@ export function MapView({ results, hasCriteria, data, activeCategories, selected
     if (!ready || !map) return;
     const area = AREAS.find((a) => a.id === selectedId);
     if (area) {
-      map.flyTo({ center: [area.lng, area.lat], zoom: Math.max(map.getZoom(), 13.4), duration: 1100 });
+      const target = map.getContainer().clientHeight < 420 ? 12.7 : 13.4;
+      map.flyTo({ center: [area.lng, area.lat], zoom: Math.max(map.getZoom(), target), duration: 1100 });
     }
   }, [ready, selectedId]);
 
   return (
-    <div className="relative size-full bg-[#f3efe8]">
-      <div ref={containerRef} className="absolute inset-0" />
+    <div className="relative isolate size-full bg-[#f3efe8]">
+      {/* MapLibre forces position: relative on its container, so the sizing lives on a wrapper. */}
+      <div className="absolute inset-0">
+        <div ref={containerRef} className="size-full" />
+      </div>
 
       {!ready && !failed && (
         <div className="absolute inset-0 grid place-items-center bg-[#f3efe8]">

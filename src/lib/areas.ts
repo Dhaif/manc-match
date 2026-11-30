@@ -11,17 +11,19 @@ export type Area = {
   rent: number;
   /** Radius of the highlight drawn on the map, in metres. */
   displayRadius: number;
+  /** Which side of the label pins to the centre, to keep close neighbours from stacking. */
+  labelAnchor?: "top-left" | "top-right" | "bottom-left" | "bottom-right";
 };
 
 const CITY = 480;
 const SUBURB = 800;
 
 export const AREAS: Area[] = [
-  { id: "northern-quarter", name: "Northern Quarter", lat: 53.4835, lng: -2.2351, tagline: "Record shops, street art and a bar behind every unmarked door.", rent: 1250, displayRadius: CITY },
-  { id: "ancoats", name: "Ancoats & New Islington", lat: 53.4838, lng: -2.2255, tagline: "Old mills, a marina and a queue for whatever just opened.", rent: 1300, displayRadius: CITY },
-  { id: "castlefield", name: "Castlefield", lat: 53.4758, lng: -2.2557, tagline: "Canals, viaducts and a pint by the water when the sun shows up.", rent: 1300, displayRadius: CITY },
+  { id: "northern-quarter", name: "Northern Quarter", lat: 53.4835, lng: -2.2351, tagline: "Record shops, street art and a bar behind every unmarked door.", rent: 1250, displayRadius: CITY, labelAnchor: "bottom-right" },
+  { id: "ancoats", name: "Ancoats & New Islington", lat: 53.4838, lng: -2.2255, tagline: "Old mills, a marina and a queue for whatever just opened.", rent: 1300, displayRadius: CITY, labelAnchor: "bottom-left" },
+  { id: "castlefield", name: "Castlefield", lat: 53.4758, lng: -2.2557, tagline: "Canals, viaducts and a pint by the water when the sun shows up.", rent: 1300, displayRadius: CITY, labelAnchor: "top-right" },
   { id: "salford-quays", name: "Salford Quays", lat: 53.4727, lng: -2.295, tagline: "Waterside flats, MediaCity on the doorstep and big skies.", rent: 1150, displayRadius: SUBURB },
-  { id: "hulme", name: "Hulme", lat: 53.466, lng: -2.2482, tagline: "A short cycle to everywhere, with a community garden to match.", rent: 1000, displayRadius: SUBURB },
+  { id: "hulme", name: "Hulme", lat: 53.466, lng: -2.2482, tagline: "A short cycle to everywhere, with a community garden to match.", rent: 1000, displayRadius: SUBURB, labelAnchor: "top-left" },
   { id: "old-trafford", name: "Old Trafford", lat: 53.4608, lng: -2.2755, tagline: "Terraces between two stadiums and a quick tram into town.", rent: 950, displayRadius: SUBURB },
   { id: "whalley-range", name: "Whalley Range", lat: 53.4494, lng: -2.2575, tagline: "Leafy avenues, big Victorian houses and a quieter pace.", rent: 900, displayRadius: SUBURB },
   { id: "chorlton", name: "Chorlton", lat: 53.4425, lng: -2.2772, tagline: "Independent everything, with the water park and meadows next door.", rent: 1050, displayRadius: SUBURB },

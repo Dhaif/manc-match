@@ -39,7 +39,7 @@ The app is a standard Next.js project with no environment variables, so it deplo
 
 1. `npm run data` pulls points of interest from OpenStreetMap into `public/data/places.json`.
 2. For each area, the app counts the places within a 10-minute walk (800 m) of its centre, or 1.2 km for parks.
-3. Each count is scaled against the best-served areas for that category, giving a 0 to 1 strength.
+3. Each count is put on a log scale against the best-served area for that category, giving a 0 to 1 strength. The first few places count for more than the fiftieth.
 4. The match is the average of those strengths, weighted by the sliders. "Must have" counts double and rules out any area with none nearby.
 
 ## What the data can and can't tell you
