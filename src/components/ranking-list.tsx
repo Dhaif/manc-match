@@ -1,0 +1,102 @@
+"use client";
+
+import { Heart } from "lucide-react";
+
+import { AREAS } from "@/lib/areas";
+import { matchColor, type AreaResult } from "@/lib/scoring";
+import { cn } from "@/lib/utils";
+
+const ROW = 60;
+
+type Props = {
+  results: AreaResult[];
+  hasCriteria: boolean;
+  selectedId: string | null;
+  shortlist: string[];
+  onSelect: (id: string) => void;
+};
+
+export function RankingList({ results, hasCriteria, selectedId, shortlist, onSelect }: Props) {
+  const byId = Object.fromEntries(results.map((r) => [r.area.id, r]));
+  const inPlay = results.filter((r) => !r.excluded).length;
+
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">
+        {!hasCriteria
+          ? "Pick at least one thing you care about and the ranking will sort itself."
+          : inPlay === 0
+            ? "Nothing survives those deal-breakers. Loosen the rent or cycle time a little."
+            : `${inPlay} of ${results.length} areas still in the running.`}
+      </p>
+
+      {/* Rows keep a stable DOM order and slide to their rank, so re-sorting animates. */}
+      <ol className="relative" style={{ height: results.length * ROW }}>
+        {AREAS.map((area) => {
+          const r = byId[area.id];
+          const selected = selectedId === area.id;
+          return (
+            <li
+              key={area.id}
+              className="absolute inset-x-0 transition-transform duration-500 ease-out"
+              style={{ transform: `translateY(${(r.rank - 1) * ROW}px)`, height: ROW }}
+            >
+              <button
+                type="button"
+                onClick={() => onSelect(area.id)}
+                aria-current={selected}
+                className={cn(
+                  "flex h-[52px] w-full items-center gap-3 rounded-xl border px-3 text-left transition hover:border-primary/40 hover:bg-card focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+                  selected ? "border-foreground bg-card shadow-sm" : "border-transparent",
+                  r.excluded && "opacity-50",
+                )}
+              >
+                <span
+                  className={cn(
+                    "grid size-7 shrink-0 place-items-center rounded-full text-xs font-semibold tabular-nums",
+                    hasCriteria && !r.excluded && r.rank <= 3
+                      ? "text-white"
+                      : "bg-muted text-muted-foreground",
+                  )}
+                  style={
+                    hasCriteria && !r.excluded && r.rank <= 3
+                      ? { background: matchColor(r.match) }
+                      : undefined
+                  }
+                >
+                  {r.excluded ? "–" : r.rank}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1.5 truncate text-sm font-medium">
+                    {area.name}
+                    {shortlist.includes(area.id) && (
+                      <Heart className="size-3 shrink-0 fill-primary text-primary" />
+                    )}
+                  </span>
+                  {r.excluded ? (
+                    <span className="text-xs text-muted-foreground">{r.excluded}</span>
+                  ) : (
+                    <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-muted">
+                      <span
+                        className="block h-full rounded-full transition-all duration-500"
+                        style={{
+                          width: `${hasCriteria ? Math.max(3, r.match) : 0}%`,
+                          background: matchColor(r.match),
+                        }}
+                      />
+                    </span>
+                  )}
+                </span>
+                {hasCriteria && !r.excluded && (
+                  <span className="w-10 text-right text-sm font-semibold tabular-nums">
+                    {r.match}%
+                  </span>
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
