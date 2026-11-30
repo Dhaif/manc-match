@@ -81,7 +81,7 @@ function placeFeatures(data: PlacesData | null, active: CategoryId[]) {
           geometry: { type: "Point", coordinates: [place.lng, place.lat] },
           properties: {
             name: place.name,
-            kind: place.cuisine || cat.singular,
+            kind: place.cuisine || (id === "restaurant" ? "restaurant" : cat.singular),
             ratingLabel: formatRating(place),
             color: cat.color,
           },
