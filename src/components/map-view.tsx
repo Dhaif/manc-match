@@ -13,9 +13,10 @@ import { matchColor, type AreaResult, type PlacesData } from "@/lib/scoring";
 const STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
 maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
 
+// Area centres, widened by roughly a circle's radius so the outermost areas are not clipped.
 const BOUNDS: [[number, number], [number, number]] = [
-  [Math.min(...AREAS.map((a) => a.lng)), Math.min(...AREAS.map((a) => a.lat))],
-  [Math.max(...AREAS.map((a) => a.lng)), Math.max(...AREAS.map((a) => a.lat))],
+  [Math.min(...AREAS.map((a) => a.lng)) - 0.016, Math.min(...AREAS.map((a) => a.lat)) - 0.012],
+  [Math.max(...AREAS.map((a) => a.lng)) + 0.016, Math.max(...AREAS.map((a) => a.lat)) + 0.01],
 ];
 const FIT = { padding: 44 };
 /** Below this zoom, unranked area names are hidden to keep the centre legible. */
