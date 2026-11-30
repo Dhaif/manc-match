@@ -16,6 +16,7 @@ import {
   CATEGORIES,
   CATEGORY_IDS,
   HIGHLY_RATED_MIN,
+  HIGHLY_RATED_MIN_REVIEWS,
   PRESETS,
   WEIGHT_LABELS,
   emptyWeights,
@@ -151,7 +152,7 @@ export function WishlistPanel({ prefs, onChange }: Props) {
         </ul>
         <p className="text-xs text-muted-foreground">
           &ldquo;Must have&rdquo; counts double and rules out areas with none nearby. Highly rated
-          restaurants are {HIGHLY_RATED_MIN} stars or higher.
+          restaurants have {HIGHLY_RATED_MIN}+ stars from at least {HIGHLY_RATED_MIN_REVIEWS} reviews.
         </p>
       </section>
 

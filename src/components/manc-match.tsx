@@ -261,8 +261,17 @@ export default function MancMatch() {
               >
                 Google
               </a>
-              , snapshot {data.generatedAt}. Highly rated restaurants are {data.highlyRatedMin}{" "}
-              stars or higher.
+              ; tram and train stops from{" "}
+              <a
+                className="underline underline-offset-2"
+                href="https://www.openstreetmap.org/copyright"
+                target="_blank"
+                rel="noreferrer"
+              >
+                OpenStreetMap
+              </a>
+              . Snapshot {data.generatedAt}. Highly rated restaurants have {data.highlyRatedMin}+
+              stars from at least {data.highlyRatedMinReviews} reviews.
             </p>
           )}
         </div>

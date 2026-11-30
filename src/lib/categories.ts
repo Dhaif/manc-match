@@ -44,6 +44,8 @@ const WALK = 800;
 
 /** Star rating a restaurant needs before it counts. Shared with scripts/fetch-places.mjs. */
 export const HIGHLY_RATED_MIN = 4.5;
+/** Reviews a restaurant needs before its rating is trusted. Shared with scripts/fetch-places.mjs. */
+export const HIGHLY_RATED_MIN_REVIEWS = 25;
 
 export const CATEGORIES: Category[] = [
   { id: "bakery", label: "Bakeries", singular: "bakery", plural: "bakeries", color: "#d97706", icon: Croissant, radius: WALK },

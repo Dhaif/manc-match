@@ -156,7 +156,8 @@ export function AreaCard({
         </ul>
         <p className="text-xs text-muted-foreground">
           Counts are places within a 10-minute walk of the centre (15 for parks). Highly rated
-          restaurants are {data.highlyRatedMin} stars or higher
+          restaurants have {data.highlyRatedMin}+ stars from at least {data.highlyRatedMinReviews}{" "}
+          reviews
           {stats.cuisines > 1 ? ` and cover ${stats.cuisines} cuisines` : ""}.
         </p>
 

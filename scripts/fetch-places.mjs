@@ -1,17 +1,26 @@
-// Pulls points of interest for each Manc Match area from Places API (New)
-// and writes public/data/places.json.
+// Builds public/data/places.json for Manc Match.
 //
-// Nearby Search (New) returns at most 20 places. When that fills the whole
-// walk radius, a Text Search for the same category in that area fills in the
-// rest (up to three pages). Restaurants are kept only at HIGHLY_RATED_MIN,
-// which is read from src/lib/categories.ts. Every kept place stores its
-// rating and review count.
+// Places come from Places API (New), except tram and train stops, which come
+// from OpenStreetMap because Google files most rail stations under types the
+// search does not return.
 //
-//   GOOGLE_MAPS_API_KEY=... node scripts/fetch-places.mjs --area ancoats
+// Nearby Search returns the 20 places closest to a point and no more. When a
+// search comes back full, the area is cut into squares that are searched one
+// by one, and any square that is still full is quartered again. Text Search
+// is not used for counting because it stops short of listing everything.
+// Restaurants are kept only when they are highly rated (HIGHLY_RATED_MIN stars
+// from HIGHLY_RATED_MIN_REVIEWS reviews, both read from src/lib/categories.ts).
+//
 //   GOOGLE_MAPS_API_KEY=... npm run data
+//   GOOGLE_MAPS_API_KEY=... node scripts/fetch-places.mjs --area ancoats
+//   node scripts/fetch-places.mjs --local
 //
-// --area and --category do not overwrite places.json. A full run checks
-// Ancoats for Can Petit and Bruco before the other areas.
+// --area and --category do not overwrite places.json.
+// --local makes no Google calls: it re-applies the restaurant filter to the
+//   existing snapshot and refreshes the stops from OpenStreetMap.
+// --max-calls N stops the run before it sends more than N Google requests
+//   (default 2500). Responses are cached in scripts/.cache, so a stopped run
+//   resumes without paying twice.
 
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -20,10 +29,17 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const CACHE = resolve(ROOT, "scripts/.cache");
-const OUT = resolve(ROOT, "public/data/places.json");
+const CACHE = process.env.PLACES_CACHE_DIR
+  ? resolve(process.env.PLACES_CACHE_DIR)
+  : resolve(ROOT, "scripts/.cache");
+const OUT = process.env.PLACES_OUT ? resolve(process.env.PLACES_OUT) : resolve(ROOT, "public/data/places.json");
 const NEARBY = "https://places.googleapis.com/v1/places:searchNearby";
 const TEXT = "https://places.googleapis.com/v1/places:searchText";
+const OVERPASS = [
+  "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
+];
 const PLACE_FIELDS = [
   "places.id",
   "places.displayName",
@@ -37,6 +53,11 @@ const PLACE_FIELDS = [
 const NEARBY_MASK = PLACE_FIELDS;
 const TEXT_MASK = `${PLACE_FIELDS},nextPageToken`;
 
+const NEARBY_LIMIT = 20;
+/** Squares stop being quartered below this side length, in metres. */
+const MIN_SQUARE = 60;
+const OSM_CATEGORIES = ["transit"];
+
 const TYPES = {
   bakery: ["bakery", "pastry_shop"],
   coffee: ["cafe", "coffee_shop"],
@@ -44,25 +65,10 @@ const TYPES = {
   pub: ["pub", "bar", "wine_bar", "irish_pub", "brewpub"],
   gym: ["gym", "fitness_center"],
   park: ["park", "city_park"],
-  transit: ["light_rail_station", "tram_stop", "train_station"],
   books: ["book_store"],
   grocery: ["supermarket", "grocery_store"],
   deli: ["deli", "market", "farmers_market"],
   culture: ["movie_theater", "performing_arts_theater", "art_gallery", "museum"],
-};
-
-const PHRASES = {
-  bakery: "bakeries and pastry shops",
-  coffee: "cafes and coffee shops",
-  restaurant: "restaurants",
-  pub: "pubs and bars",
-  gym: "gyms",
-  park: "parks",
-  transit: "tram stops and train stations",
-  books: "bookshops",
-  grocery: "supermarkets",
-  deli: "delis and markets",
-  culture: "cinemas, museums and theatres",
 };
 
 // Primary types worth counting. Nearby Search matches a type anywhere on a
@@ -74,7 +80,6 @@ const PRIMARY = {
   pub: ["pub", "bar", "wine_bar", "irish_pub", "brewpub", "cocktail_bar", "beer_garden", "sports_bar", "lounge_bar", "gastropub"],
   gym: ["gym", "fitness_center"],
   park: ["park", "city_park", "national_park", "state_park", "garden"],
-  transit: ["light_rail_station", "tram_stop", "train_station", "subway_station"],
   books: ["book_store"],
   grocery: ["supermarket", "grocery_store", "asian_grocery_store"],
   deli: ["deli", "market", "farmers_market"],
@@ -90,13 +95,17 @@ const option = (flag) => {
 };
 const areaFilter = option("--area")?.split(",").filter(Boolean);
 const categoryFilter = option("--category")?.split(",").filter(Boolean);
+const localOnly = argv.includes("--local");
+const maxCalls = Number(option("--max-calls") ?? 2500);
 
 const key = process.env.GOOGLE_MAPS_API_KEY ?? "";
 let apiCalls = 0;
 let cacheHits = 0;
+let stillFull = 0;
 
 const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms));
 const roundCoord = (n) => Math.round(n * 1e6) / 1e6;
+const METRES_PER_DEGREE = 111_320;
 
 function redact(message) {
   return key ? String(message).split(key).join("[key]") : String(message);
@@ -110,6 +119,7 @@ function loadConfig() {
   );
   const walk = Number(categoriesSrc.match(/const WALK = (\d+)/)[1]);
   const highlyRatedMin = Number(categoriesSrc.match(/HIGHLY_RATED_MIN = ([0-9.]+)/)[1]);
+  const highlyRatedMinReviews = Number(categoriesSrc.match(/HIGHLY_RATED_MIN_REVIEWS = (\d+)/)[1]);
   const radii = {};
   for (const match of categoriesSrc.matchAll(/id: "([^"]+)"[\s\S]*?radius: (WALK|\d+)/g)) {
     radii[match[1]] = match[2] === "WALK" ? walk : Number(match[2]);
@@ -117,13 +127,18 @@ function loadConfig() {
   const areas = [
     ...areasSrc.matchAll(/id:\s*"([^"]+)",\s*name:\s*"([^"]+)",\s*lat:\s*([-0-9.]+),\s*lng:\s*([-0-9.]+)/g),
   ].map((match) => ({ id: match[1], name: match[2], lat: Number(match[3]), lng: Number(match[4]) }));
-  if (ids.length !== Object.keys(TYPES).length || areas.length < 20 || !Number.isFinite(highlyRatedMin)) {
+  if (
+    areas.length < 20 ||
+    !Number.isFinite(highlyRatedMin) ||
+    !Number.isFinite(highlyRatedMinReviews)
+  ) {
     throw new Error("Could not read categories, radii or areas");
   }
   for (const id of ids) {
-    if (!TYPES[id] || !PHRASES[id] || !radii[id]) throw new Error(`Missing Google query for ${id}`);
+    if (!radii[id]) throw new Error(`Missing radius for ${id}`);
+    if (!OSM_CATEGORIES.includes(id) && !TYPES[id]) throw new Error(`Missing Google query for ${id}`);
   }
-  return { ids, radii, highlyRatedMin, areas };
+  return { ids, radii, highlyRatedMin, highlyRatedMinReviews, areas };
 }
 
 function distance(lat1, lng1, lat2, lng2) {
@@ -134,6 +149,14 @@ function distance(lat1, lng1, lat2, lng2) {
     Math.sin(dLat / 2) ** 2 +
     Math.cos(lat1 * p) * Math.cos(lat2 * p) * Math.sin(dLng / 2) ** 2;
   return 2 * 6371000 * Math.asin(Math.sqrt(a));
+}
+
+/** Moves a point east and north by a number of metres. */
+function offset(point, east, north) {
+  return {
+    lat: point.lat + north / METRES_PER_DEGREE,
+    lng: point.lng + east / (METRES_PER_DEGREE * Math.cos((point.lat * Math.PI) / 180)),
+  };
 }
 
 function cuisineOf(raw) {
@@ -165,8 +188,12 @@ function toPlace(raw) {
   };
 }
 
-function keepPlace(place, id, highlyRatedMin) {
-  if (id === "restaurant") return place.rating >= highlyRatedMin;
+function isHighlyRated(place, config) {
+  return place.rating >= config.highlyRatedMin && place.reviews >= config.highlyRatedMinReviews;
+}
+
+function keepPlace(place, id, config) {
+  if (id === "restaurant") return isHighlyRated(place, config);
   if (PRIMARY[id].includes(place.primaryType)) return true;
   // A square can be a park with no primary type.
   if (!place.primaryType) {
@@ -189,6 +216,11 @@ async function placesRequest(endpoint, mask, body) {
 
   let lastError;
   for (let attempt = 0; attempt < 5; attempt++) {
+    if (apiCalls >= maxCalls) {
+      throw new Error(
+        `Stopped at the ${maxCalls}-request limit. Responses so far are cached; raise --max-calls to continue.`,
+      );
+    }
     apiCalls += 1;
     const response = await fetch(endpoint, {
       method: "POST",
@@ -211,50 +243,88 @@ async function placesRequest(endpoint, mask, body) {
     }
     await mkdir(CACHE, { recursive: true });
     await writeFile(file, JSON.stringify(json));
-    const radiusM = body.locationRestriction?.circle?.radius ?? body.locationBias?.circle?.radius;
-    const label = body.includedTypes?.[0] ?? body.includedType ?? body.textQuery ?? "places";
-    console.log(`  call ${apiCalls} ${label} ${radiusM ?? "?"}m → ${(json.places ?? []).length}`);
     return json;
   }
   throw lastError;
 }
 
-async function nearbySearch(area, radius, types) {
+async function nearbySearch(centre, radius, types) {
   const json = await placesRequest(NEARBY, NEARBY_MASK, {
     includedTypes: types,
-    maxResultCount: 20,
+    maxResultCount: NEARBY_LIMIT,
     rankPreference: "DISTANCE",
     languageCode: "en",
     regionCode: "GB",
     locationRestriction: {
       circle: {
-        center: { latitude: area.lat, longitude: area.lng },
-        radius: Math.round(radius),
+        center: { latitude: roundCoord(centre.lat), longitude: roundCoord(centre.lng) },
+        radius: Math.ceil(radius),
       },
     },
   });
   return json.places ?? [];
 }
 
-async function textSearch(area, id, radius, highlyRatedMin) {
-  const body = {
-    textQuery: `${PHRASES[id]} in ${area.name}, Manchester`,
-    pageSize: 20,
-    rankPreference: "RELEVANCE",
-    regionCode: "GB",
-    languageCode: "en",
-    locationBias: {
-      circle: {
-        center: { latitude: area.lat, longitude: area.lng },
-        radius: Math.round(radius),
-      },
-    },
-  };
-  if (id === "restaurant") {
-    body.includedType = "restaurant";
-    body.strictTypeFiltering = false;
-    body.minRating = highlyRatedMin;
+/**
+ * Every place of the given types in a square. The search circle is drawn
+ * round the square, so a response that is not full lists the whole square.
+ * A full one means places were cut off, and the square is quartered.
+ */
+async function nearbyInSquare(area, areaRadius, centre, side, types) {
+  const places = await nearbySearch(centre, (side * Math.SQRT2) / 2, types);
+  if (places.length < NEARBY_LIMIT) return places;
+  if (side / 2 < MIN_SQUARE) {
+    stillFull += 1;
+    return places;
   }
+  const found = [...places];
+  for (const east of [-1, 1]) {
+    for (const north of [-1, 1]) {
+      found.push(
+        ...(await nearbyInSquareIfInArea(
+          area,
+          areaRadius,
+          offset(centre, (east * side) / 4, (north * side) / 4),
+          side / 2,
+          types,
+        )),
+      );
+    }
+  }
+  return found;
+}
+
+async function nearbyInSquareIfInArea(area, areaRadius, centre, side, types) {
+  // Skip squares that lie wholly outside the area's circle.
+  const east = Math.abs(distance(area.lat, area.lng, area.lat, centre.lng));
+  const north = Math.abs(distance(area.lat, area.lng, centre.lat, area.lng));
+  const gap = Math.hypot(Math.max(0, east - side / 2), Math.max(0, north - side / 2));
+  if (gap > areaRadius) return [];
+  return nearbyInSquare(area, areaRadius, centre, side, types);
+}
+
+/** Every place of the given types within the area's radius. */
+async function nearbyInArea(area, radius, types) {
+  const places = await nearbySearch(area, radius, types);
+  if (places.length < NEARBY_LIMIT) return places;
+  const found = [...places];
+  for (const east of [-1, 1]) {
+    for (const north of [-1, 1]) {
+      found.push(
+        ...(await nearbyInSquare(
+          area,
+          radius,
+          offset(area, (east * radius) / 2, (north * radius) / 2),
+          radius,
+          types,
+        )),
+      );
+    }
+  }
+  return found;
+}
+
+async function textPages(body) {
   const found = [];
   let pageToken;
   for (let page = 0; page < 3; page++) {
@@ -266,39 +336,107 @@ async function textSearch(area, id, radius, highlyRatedMin) {
   return found;
 }
 
-function takePlaces(rawPlaces, area, radius, id, highlyRatedMin) {
-  const kept = [];
+/** Restaurants Google associates with the area by name, which catches places filed as bars. */
+async function restaurantsByName(area, radius, config) {
+  return textPages({
+    textQuery: `restaurants in ${area.name}, Manchester`,
+    includedType: "restaurant",
+    strictTypeFiltering: false,
+    minRating: config.highlyRatedMin,
+    pageSize: 20,
+    rankPreference: "RELEVANCE",
+    regionCode: "GB",
+    languageCode: "en",
+    locationBias: {
+      circle: {
+        center: { latitude: area.lat, longitude: area.lng },
+        radius: Math.round(radius),
+      },
+    },
+  });
+}
+
+function takePlaces(rawPlaces, area, radius, id, config) {
+  const kept = new Map();
   for (const raw of rawPlaces) {
     const place = toPlace(raw);
     if (!place) continue;
     if (distance(area.lat, area.lng, place.lat, place.lng) > radius + 0.5) continue;
-    if (!keepPlace(place, id, highlyRatedMin)) continue;
-    kept.push(place);
+    if (!keepPlace(place, id, config)) continue;
+    kept.set(place.id, place);
   }
   return kept;
 }
 
-async function collectCategory(area, id, radius, highlyRatedMin) {
+async function collectCategory(area, id, radius, config) {
   const startedCalls = apiCalls;
   const startedHits = cacheHits;
-  const places = new Map();
-  const nearby = await nearbySearch(area, radius, TYPES[id]);
-  for (const place of takePlaces(nearby, area, radius, id, highlyRatedMin)) {
-    places.set(place.id, place);
-  }
-  // Twenty results means places further out were cut off. Text Search is how
-  // those get included without tiling the neighbourhood into dozens of calls.
-  if (nearby.length >= 20) {
-    const text = await textSearch(area, id, radius, highlyRatedMin);
-    for (const place of takePlaces(text, area, radius, id, highlyRatedMin)) {
-      places.set(place.id, place);
-    }
-  }
+  const raw = await nearbyInArea(area, radius, TYPES[id]);
+  if (id === "restaurant") raw.push(...(await restaurantsByName(area, radius, config)));
   return {
-    places,
+    places: takePlaces(raw, area, radius, id, config),
     calls: apiCalls - startedCalls,
     hits: cacheHits - startedHits,
   };
+}
+
+async function overpass(query) {
+  let lastError;
+  // The public Overpass servers are often busy, so go round the mirrors a few times.
+  for (let round = 0; round < 4; round++) {
+    if (round > 0) await sleep(15_000);
+    for (const endpoint of OVERPASS) {
+      try {
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/x-www-form-urlencoded",
+            "User-Agent": "manc-match-data-script/1.0",
+          },
+          body: "data=" + encodeURIComponent(query),
+          signal: AbortSignal.timeout(75_000),
+        });
+        if (!response.ok) throw new Error(`responded ${response.status}`);
+        return await response.json();
+      } catch (error) {
+        lastError = error;
+        console.warn(`  ${endpoint} failed: ${error.message}`);
+      }
+    }
+  }
+  throw lastError;
+}
+
+/** Tram stops and rail stations from OpenStreetMap, one entry per named stop. */
+async function fetchStops(areas, radius) {
+  const reach = radius + 2000;
+  const south = Math.min(...areas.map((a) => offset(a, 0, -reach).lat));
+  const north = Math.max(...areas.map((a) => offset(a, 0, reach).lat));
+  const west = Math.min(...areas.map((a) => offset(a, -reach, 0).lng));
+  const east = Math.max(...areas.map((a) => offset(a, reach, 0).lng));
+  const box = [south, west, north, east].map((n) => n.toFixed(4)).join(",");
+  const data = await overpass(
+    `[out:json][timeout:60];(node["railway"="tram_stop"](${box});node["railway"~"^(station|halt)$"](${box}););out;`,
+  );
+
+  const stops = [];
+  for (const el of data.elements) {
+    const tags = el.tags ?? {};
+    const name = (tags.name ?? "").trim();
+    if (!name || el.lat == null || el.lon == null) continue;
+    if (tags.disused === "yes" || tags.abandoned === "yes") continue;
+    // Heritage and miniature railways are not a way to get to work.
+    if (tags.usage === "tourism" || tags.station === "miniature" || tags.tourism) continue;
+    // A stop is mapped once per platform, and interchanges once per operator.
+    const twin = stops.find(
+      (stop) =>
+        stop.name.toLowerCase() === name.toLowerCase() &&
+        distance(stop.lat, stop.lng, el.lat, el.lon) < 400,
+    );
+    if (twin) continue;
+    stops.push({ lng: roundCoord(el.lon), lat: roundCoord(el.lat), name, rating: null, reviews: 0 });
+  }
+  return stops;
 }
 
 function serialize(place, categoryId) {
@@ -311,6 +449,24 @@ function serialize(place, categoryId) {
   };
   if (categoryId === "restaurant" && place.cuisine) out.cuisine = place.cuisine;
   return out;
+}
+
+const byName = (a, b) => a.name.localeCompare(b.name, "en-GB") || a.lng - b.lng || a.lat - b.lat;
+
+async function writeSnapshot(config, categories, source) {
+  await mkdir(dirname(OUT), { recursive: true });
+  const tmp = `${OUT}.tmp`;
+  await writeFile(
+    tmp,
+    JSON.stringify({
+      generatedAt: new Date().toISOString().slice(0, 10),
+      source,
+      highlyRatedMin: config.highlyRatedMin,
+      highlyRatedMinReviews: config.highlyRatedMinReviews,
+      categories,
+    }),
+  );
+  await rename(tmp, OUT);
 }
 
 function targetReport(area, places) {
@@ -329,7 +485,26 @@ function targetReport(area, places) {
   return { ok, lines };
 }
 
-const { ids, radii, highlyRatedMin, areas } = loadConfig();
+const SOURCE = "Google Places (New); tram and train stops from OpenStreetMap contributors (ODbL)";
+const config = loadConfig();
+const { ids, radii, areas } = config;
+
+if (localOnly) {
+  const existing = JSON.parse(await readFile(OUT, "utf8"));
+  const before = existing.categories.restaurant.length;
+  existing.categories.restaurant = existing.categories.restaurant.filter((place) =>
+    isHighlyRated(place, config),
+  );
+  console.log(`restaurants: ${before} → ${existing.categories.restaurant.length}`);
+  for (const id of OSM_CATEGORIES) {
+    existing.categories[id] = (await fetchStops(areas, radii[id])).sort(byName);
+    console.log(`${id}: ${existing.categories[id].length} from OpenStreetMap`);
+  }
+  await writeSnapshot(config, existing.categories, SOURCE);
+  console.log(`Wrote ${OUT} without calling Google.`);
+  process.exit(0);
+}
+
 if (!key) {
   console.error("GOOGLE_MAPS_API_KEY is not set");
   process.exit(1);
@@ -338,25 +513,25 @@ if (!key) {
 const selectedAreas = areas.filter((area) => !areaFilter || areaFilter.includes(area.id));
 if (selectedAreas.length === 0) throw new Error(`No area matched ${areaFilter}`);
 selectedAreas.sort((a, b) => Number(b.id === "ancoats") - Number(a.id === "ancoats"));
-const selectedIds = ids.filter((id) => !categoryFilter || categoryFilter.includes(id));
-if (selectedIds.includes("restaurant")) {
-  selectedIds.splice(selectedIds.indexOf("restaurant"), 1);
-  selectedIds.unshift("restaurant");
+const googleIds = ids.filter(
+  (id) => !OSM_CATEGORIES.includes(id) && (!categoryFilter || categoryFilter.includes(id)),
+);
+if (googleIds.includes("restaurant")) {
+  googleIds.splice(googleIds.indexOf("restaurant"), 1);
+  googleIds.unshift("restaurant");
 }
 
 const buckets = Object.fromEntries(ids.map((id) => [id, new Map()]));
 const partial = Boolean(areaFilter || categoryFilter);
-let ancoatsRequests = null;
 
 for (const area of selectedAreas) {
   const areaCalls = apiCalls;
-  const areaHits = cacheHits;
   console.log(`\n${area.name}`);
-  for (const id of selectedIds) {
-    const result = await collectCategory(area, id, radii[id], highlyRatedMin);
+  for (const id of googleIds) {
+    const result = await collectCategory(area, id, radii[id], config);
     for (const [placeId, place] of result.places) buckets[id].set(placeId, place);
     console.log(
-      `  ${id}: ${result.calls + result.hits} requests (${result.calls} new, ${result.hits} cached), ${result.places.size} places`,
+      `  ${id}: ${result.places.size} places (${result.calls} new requests, ${result.hits} cached)`,
     );
     if (area.id === "ancoats" && id === "restaurant") {
       const report = targetReport(area, result.places);
@@ -367,56 +542,27 @@ for (const area of selectedAreas) {
       }
     }
   }
-  const requests = apiCalls - areaCalls + (cacheHits - areaHits);
-  console.log(`${area.name}: ${requests} API calls`);
-  if (area.id === "ancoats") {
-    ancoatsRequests = requests;
-    const restaurants = [...buckets.restaurant.values()]
-      .map((place) => serialize(place, "restaurant"))
-      .sort((a, b) => a.name.localeCompare(b.name, "en-GB"));
-    await mkdir(CACHE, { recursive: true });
-    await writeFile(
-      resolve(CACHE, "ancoats-report.json"),
-      JSON.stringify(
-        {
-          apiCalls: requests,
-          networkCalls: apiCalls - areaCalls,
-          cacheHits: cacheHits - areaHits,
-          highlyRatedMin,
-          restaurants: restaurants.map((place) => ({
-            name: place.name,
-            rating: place.rating,
-            reviews: place.reviews,
-          })),
-        },
-        null,
-        2,
-      ),
-    );
-  }
+  console.log(`  ${apiCalls - areaCalls} new requests, ${apiCalls} so far`);
+}
+
+console.log(`\nGoogle requests sent: ${apiCalls}. Served from cache: ${cacheHits}.`);
+if (stillFull > 0) {
+  console.log(`${stillFull} of the smallest squares were still full, so the very densest spots may be undercounted.`);
 }
 
 if (partial) {
-  console.log(`\nPartial download. Ancoats API calls: ${ancoatsRequests ?? "n/a"}. places.json was left unchanged.`);
+  console.log("Partial download. places.json was left unchanged.");
   process.exit(0);
 }
 
 const categories = {};
 for (const id of ids) {
-  categories[id] = [...buckets[id].values()]
-    .map((place) => serialize(place, id))
-    .sort((a, b) => a.name.localeCompare(b.name, "en-GB") || a.lng - b.lng || a.lat - b.lat);
+  if (OSM_CATEGORIES.includes(id)) {
+    categories[id] = (await fetchStops(areas, radii[id])).sort(byName);
+    console.log(`${id}: ${categories[id].length} from OpenStreetMap`);
+  } else {
+    categories[id] = [...buckets[id].values()].map((place) => serialize(place, id)).sort(byName);
+  }
 }
-await mkdir(dirname(OUT), { recursive: true });
-const tmp = `${OUT}.tmp`;
-await writeFile(
-  tmp,
-  JSON.stringify({
-    generatedAt: new Date().toISOString().slice(0, 10),
-    source: "Google Places (New)",
-    highlyRatedMin,
-    categories,
-  }),
-);
-await rename(tmp, OUT);
-console.log(`\nWrote ${OUT}. Ancoats API calls: ${ancoatsRequests}. This run sent ${apiCalls} new requests.`);
+await writeSnapshot(config, categories, SOURCE);
+console.log(`Wrote ${OUT}.`);

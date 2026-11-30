@@ -21,8 +21,9 @@ export type Place = {
 export type PlacesData = {
   generatedAt: string;
   source: string;
-  /** Restaurants at or above this rating are the only ones stored. */
+  /** Restaurants at or above this rating, with at least this many reviews, are the only ones stored. */
   highlyRatedMin: number;
+  highlyRatedMinReviews: number;
   categories: Record<CategoryId, Place[]>;
 };
 
@@ -88,11 +89,21 @@ export function formatPlace(place: Place) {
   return rating ? `${place.name} · ${rating}` : place.name;
 }
 
-/** Best-known places first, so a short list is the ones people mean. */
+/**
+ * A rating pulled towards 4.0 until enough reviews back it up, so a 4.8 from
+ * 500 people ranks above a 5.0 from one.
+ */
+function trustedRating(place: Place) {
+  if (place.rating == null) return 0;
+  const prior = 30;
+  return (place.rating * place.reviews + 4 * prior) / (place.reviews + prior);
+}
+
+/** Best-loved places first, so a short list is the ones people mean. */
 export function byRating(places: Place[]) {
   return [...places].sort(
     (a, b) =>
-      (b.rating ?? -1) - (a.rating ?? -1) ||
+      trustedRating(b) - trustedRating(a) ||
       b.reviews - a.reviews ||
       a.name.localeCompare(b.name, "en-GB"),
   );
