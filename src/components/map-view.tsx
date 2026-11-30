@@ -13,7 +13,11 @@ import { matchColor, type AreaResult, type PlacesData } from "@/lib/scoring";
 const STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
 maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
 
-const HOME = { center: [-2.262, 53.447] as [number, number], zoom: 10.4 };
+const BOUNDS: [[number, number], [number, number]] = [
+  [Math.min(...AREAS.map((a) => a.lng)), Math.min(...AREAS.map((a) => a.lat))],
+  [Math.max(...AREAS.map((a) => a.lng)), Math.max(...AREAS.map((a) => a.lat))],
+];
+const FIT = { padding: 44 };
 /** Below this zoom, unranked area names are hidden to keep the centre legible. */
 const NAME_ZOOM = 11.8;
 
@@ -123,8 +127,8 @@ export function MapView({ results, hasCriteria, data, activeCategories, selected
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: STYLE_URL,
-      center: HOME.center,
-      zoom: HOME.zoom,
+      bounds: BOUNDS,
+      fitBoundsOptions: FIT,
       minZoom: 9,
       maxZoom: 17,
       attributionControl: { compact: true },
@@ -311,7 +315,7 @@ export function MapView({ results, hasCriteria, data, activeCategories, selected
             type="button"
             onClick={() => {
               onSelect(null);
-              mapRef.current?.flyTo({ ...HOME, duration: 900 });
+              mapRef.current?.fitBounds(BOUNDS, { ...FIT, duration: 900 });
             }}
             className="absolute top-3 left-3 rounded-full border bg-background/95 px-3 py-1.5 text-xs font-medium shadow-sm backdrop-blur transition hover:bg-background"
           >
