@@ -10,8 +10,8 @@ import { fileURLToPath } from "node:url";
 const BBOX = "53.34,-2.44,53.57,-2.07";
 
 const ENDPOINTS = [
-  "https://overpass-api.de/api/interpreter",
   "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+  "https://overpass-api.de/api/interpreter",
   "https://overpass.kumi.systems/api/interpreter",
 ];
 
@@ -20,7 +20,10 @@ const QUERIES = {
   coffee: ['nwr["amenity"="cafe"]'],
   restaurant: ['nwr["amenity"="restaurant"]'],
   pub: ['nwr["amenity"~"^(pub|bar)$"]'],
-  gym: ['nwr["leisure"="fitness_centre"]', 'nwr["leisure"="sports_centre"]["name"]'],
+  gym: [
+    'nwr["leisure"="fitness_centre"]',
+    'nwr["leisure"="sports_centre"]["name"]',
+  ],
   park: ['nwr["leisure"~"^(park|nature_reserve)$"]["name"]'],
   transit: ['node["railway"="tram_stop"]', 'node["railway"="station"]'],
   books: ['nwr["shop"="books"]'],
@@ -35,24 +38,30 @@ const QUERIES = {
   ],
 };
 
+const COARSE_DEDUPE = new Set(["transit", "park"]);
+
 async function overpass(query) {
   let lastError;
-  for (const endpoint of ENDPOINTS) {
-    try {
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-          "User-Agent": "manc-match-data-script/1.0",
-        },
-        body: "data=" + encodeURIComponent(query),
-        signal: AbortSignal.timeout(120_000),
-      });
-      if (!res.ok) throw new Error(`${endpoint} responded ${res.status}`);
-      return await res.json();
-    } catch (error) {
-      lastError = error;
-      console.warn(`  ${endpoint} failed: ${error.message}`);
+  // The public Overpass servers are often busy, so go round the mirrors a few times.
+  for (let round = 0; round < 4; round++) {
+    if (round > 0) await new Promise((r) => setTimeout(r, 15_000));
+    for (const endpoint of ENDPOINTS) {
+      try {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/x-www-form-urlencoded",
+            "User-Agent": "manc-match-data-script/1.0",
+          },
+          body: "data=" + encodeURIComponent(query),
+          signal: AbortSignal.timeout(75_000),
+        });
+        if (!res.ok) throw new Error(`${endpoint} responded ${res.status}`);
+        return await res.json();
+      } catch (error) {
+        lastError = error;
+        console.warn(`  ${endpoint} failed: ${error.message}`);
+      }
     }
   }
   throw lastError;
@@ -62,7 +71,9 @@ const round = (n) => Math.round(n * 1e5) / 1e5;
 
 async function fetchCategory(id, selectors) {
   const body = selectors.map((s) => `${s}(${BBOX});`).join("");
-  const data = await overpass(`[out:json][timeout:90];(${body});out center tags;`);
+  const data = await overpass(
+    `[out:json][timeout:90];(${body});out center tags;`,
+  );
   const seen = new Set();
   const places = [];
 
@@ -74,16 +85,22 @@ async function fetchCategory(id, selectors) {
     if (tags.disused === "yes" || tags.abandoned === "yes") continue;
     const name = (tags.name ?? "").trim();
 
-    // Stops, parks and big venues are often mapped as several elements.
+    // Stops and parks are mapped as several elements spread over a wide area, so they
+    // merge by name within about a kilometre. Everything else only merges when the
+    // same name sits within about 100 m, which keeps separate branches of a chain.
+    const cell = COARSE_DEDUPE.has(id) ? 2 : 3;
     const key = name
-      ? `${name.toLowerCase()}|${lat.toFixed(2)}|${lng.toFixed(2)}`
+      ? `${name.toLowerCase()}|${lat.toFixed(cell)}|${lng.toFixed(cell)}`
       : `${lat.toFixed(4)}|${lng.toFixed(4)}`;
     if (seen.has(key)) continue;
     seen.add(key);
 
     const place = [round(lng), round(lat), name];
     if (id === "restaurant") {
-      const cuisine = (tags.cuisine ?? "").split(";")[0].trim().replaceAll("_", " ");
+      const cuisine = (tags.cuisine ?? "")
+        .split(";")[0]
+        .trim()
+        .replaceAll("_", " ");
       place.push(cuisine);
     }
     places.push(place);
@@ -98,7 +115,10 @@ for (const [id, selectors] of Object.entries(QUERIES)) {
   console.log(categories[id].length);
 }
 
-const out = resolve(dirname(fileURLToPath(import.meta.url)), "../public/data/places.json");
+const out = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "../public/data/places.json",
+);
 await mkdir(dirname(out), { recursive: true });
 await writeFile(
   out,
