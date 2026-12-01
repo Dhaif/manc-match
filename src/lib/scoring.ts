@@ -16,6 +16,8 @@ export type Place = {
   rating: number | null;
   reviews: number;
   cuisine?: string;
+  /** Google's own label, such as "wine_bar". Missing on places downloaded before it was kept. */
+  type?: string;
 };
 
 export type PlacesData = {
@@ -24,6 +26,8 @@ export type PlacesData = {
   /** Restaurants at or above this rating, with at least this many reviews, are the only ones stored. */
   highlyRatedMin: number;
   highlyRatedMinReviews: number;
+  /** Reviews any other Google place needs before it is stored. */
+  minReviews: number;
   categories: Record<CategoryId, Place[]>;
 };
 

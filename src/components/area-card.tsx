@@ -155,9 +155,9 @@ export function AreaCard({
           })}
         </ul>
         <p className="text-xs text-muted-foreground">
-          Counts are places within a 10-minute walk of the centre (15 for parks). Highly rated
-          restaurants have {data.highlyRatedMin}+ stars from at least {data.highlyRatedMinReviews}{" "}
-          reviews
+          Counts are places within a 10-minute walk of the centre (15 for parks) with at least{" "}
+          {data.minReviews} Google reviews. Highly rated restaurants have {data.highlyRatedMin}+
+          stars from at least {data.highlyRatedMinReviews} reviews
           {stats.cuisines > 1 ? ` and cover ${stats.cuisines} cuisines` : ""}.
         </p>
 

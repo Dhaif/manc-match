@@ -46,6 +46,11 @@ const WALK = 800;
 export const HIGHLY_RATED_MIN = 4.5;
 /** Reviews a restaurant needs before its rating is trusted. Shared with scripts/fetch-places.mjs. */
 export const HIGHLY_RATED_MIN_REVIEWS = 25;
+/**
+ * Reviews any other Google place needs before it counts, which keeps out
+ * listings nobody has visited. Shared with scripts/fetch-places.mjs.
+ */
+export const MIN_REVIEWS = 5;
 
 export const CATEGORIES: Category[] = [
   { id: "bakery", label: "Bakeries", singular: "bakery", plural: "bakeries", color: "#d97706", icon: Croissant, radius: WALK },
