@@ -3,6 +3,7 @@
 import { Bike, ExternalLink, Heart, PoundSterling, X } from "lucide-react";
 import { useMemo } from "react";
 
+import { PERSON_COLORS, PersonBadge } from "@/components/person-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DESTINATIONS } from "@/lib/areas";
@@ -10,9 +11,13 @@ import { CATEGORIES, type Weights } from "@/lib/categories";
 import {
   byRating,
   formatPlace,
+  hasWishes,
   matchColor,
+  personLabel,
   placesNear,
+  verdict,
   type AreaResult,
+  type Person,
   type PlacesData,
 } from "@/lib/scoring";
 import { cn } from "@/lib/utils";
@@ -21,8 +26,9 @@ type Props = {
   result: AreaResult;
   total: number;
   hasCriteria: boolean;
+  /** The strongest wish anyone has for each category. */
   weights: Weights;
-  commuteTo: string;
+  people: Person[];
   data: PlacesData;
   shortlisted: boolean;
   onToggleShortlist: () => void;
@@ -35,15 +41,16 @@ export function AreaCard({
   total,
   hasCriteria,
   weights,
-  commuteTo,
+  people,
   data,
   shortlisted,
   onToggleShortlist,
   onClose,
   className,
 }: Props) {
-  const { area, stats, match, rank, excluded, commuteMins } = result;
-  const destination = DESTINATIONS.find((d) => d.id === commuteTo) ?? DESTINATIONS[0];
+  const { area, stats, match, matches, rank, excluded, commuteMins } = result;
+  const together = people.length > 1;
+  const summary = verdict(matches, people);
 
   // Wanted categories first, strongest wish at the top.
   const rows = useMemo(
@@ -76,7 +83,9 @@ export function AreaCard({
           <div
             className="grid size-14 shrink-0 place-items-center rounded-2xl text-lg font-bold text-white tabular-nums"
             style={{ background: excluded || !hasCriteria ? "#a8a29e" : matchColor(match) }}
-            aria-label={hasCriteria ? `${match}% match` : "No criteria set"}
+            aria-label={
+              !hasCriteria ? "No criteria set" : together ? `${match}% joint match` : `${match}% match`
+            }
           >
             {hasCriteria ? `${match}%` : "?"}
           </div>
@@ -90,6 +99,7 @@ export function AreaCard({
                   #{rank} of {total}
                 </Badge>
               ) : null}
+              {summary && <Badge variant="outline">{summary}</Badge>}
             </div>
           </div>
           <Button
@@ -102,6 +112,32 @@ export function AreaCard({
             <X />
           </Button>
         </div>
+        {together && hasCriteria && (
+          <dl className="grid grid-cols-2 gap-2">
+            {people.map((person, i) => (
+              <div key={i} className="rounded-lg bg-secondary/70 px-2.5 py-1.5">
+                <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <PersonBadge person={person} index={i} />
+                  <span className="truncate">{personLabel(person, i)}</span>
+                </dt>
+                <dd className="mt-1 flex items-center gap-2">
+                  <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-background">
+                    <span
+                      className="block h-full rounded-full transition-all duration-500"
+                      style={{
+                        width: `${hasWishes(person) ? matches[i] : 0}%`,
+                        background: PERSON_COLORS[i],
+                      }}
+                    />
+                  </span>
+                  <span className="w-9 text-right text-sm font-semibold tabular-nums">
+                    {hasWishes(person) ? `${matches[i]}%` : "–"}
+                  </span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
         <p className="text-sm text-muted-foreground">{area.tagline}</p>
         <dl className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
           <div className="flex items-center gap-1.5">
@@ -112,14 +148,29 @@ export function AreaCard({
               <span className="text-muted-foreground"> /month</span>
             </dd>
           </div>
-          <div className="flex items-center gap-1.5">
-            <Bike className="size-3.5 text-muted-foreground" />
-            <dt className="sr-only">Cycle time</dt>
-            <dd>
-              about {commuteMins} min
-              <span className="text-muted-foreground"> to {destination.label.split(" (")[0]}</span>
-            </dd>
-          </div>
+          {people.map((person, i) => {
+            const destination =
+              DESTINATIONS.find((d) => d.id === person.commuteTo) ?? DESTINATIONS[0];
+            return (
+              <div key={i} className="flex items-center gap-1.5">
+                {together ? (
+                  <PersonBadge person={person} index={i} />
+                ) : (
+                  <Bike className="size-3.5 text-muted-foreground" />
+                )}
+                <dt className="sr-only">
+                  {together ? `${personLabel(person, i)}'s cycle time` : "Cycle time"}
+                </dt>
+                <dd>
+                  about {commuteMins[i]} min
+                  <span className="text-muted-foreground">
+                    {" "}
+                    {together && "by bike "}to {destination.label.split(" (")[0]}
+                  </span>
+                </dd>
+              </div>
+            );
+          })}
         </dl>
       </header>
 
@@ -140,7 +191,16 @@ export function AreaCard({
                 <Icon className="size-4" style={{ color: cat.color }} />
                 <div>
                   <div className="flex justify-between gap-2">
-                    <span className={wanted ? "font-medium" : undefined}>{cat.label}</span>
+                    <span className={cn("flex items-center gap-1.5", wanted && "font-medium")}>
+                      {cat.label}
+                      {together &&
+                        people.map(
+                          (person, i) =>
+                            person.weights[cat.id] > 0 && (
+                              <PersonBadge key={i} person={person} index={i} className="size-3.5 text-[8px]" />
+                            ),
+                        )}
+                    </span>
                   </div>
                   <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted">
                     <div

@@ -2,8 +2,9 @@
 
 import { Heart } from "lucide-react";
 
+import { PERSON_COLORS, PersonBadge } from "@/components/person-badge";
 import { AREAS } from "@/lib/areas";
-import { matchColor, type AreaResult } from "@/lib/scoring";
+import { hasWishes, matchColor, personLabel, type AreaResult, type Person } from "@/lib/scoring";
 import { cn } from "@/lib/utils";
 
 const ROW = 60;
@@ -11,14 +12,24 @@ const ROW = 60;
 type Props = {
   results: AreaResult[];
   hasCriteria: boolean;
+  people: Person[];
   selectedId: string | null;
   shortlist: string[];
   onSelect: (id: string) => void;
 };
 
-export function RankingList({ results, hasCriteria, selectedId, shortlist, onSelect }: Props) {
+export function RankingList({
+  results,
+  hasCriteria,
+  people,
+  selectedId,
+  shortlist,
+  onSelect,
+}: Props) {
   const byId = Object.fromEntries(results.map((r) => [r.area.id, r]));
   const inPlay = results.filter((r) => !r.excluded).length;
+  // One bar each, but only once both people have said what they want.
+  const split = people.length > 1 && people.every(hasWishes);
 
   return (
     <div className="space-y-3">
@@ -29,6 +40,17 @@ export function RankingList({ results, hasCriteria, selectedId, shortlist, onSel
             ? "Nothing survives those deal-breakers. Loosen the rent or cycle time a little."
             : `${inPlay} of ${results.length} areas still in the running.`}
       </p>
+      {split && (
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          {people.map((person, i) => (
+            <span key={i} className="flex items-center gap-1.5">
+              <PersonBadge person={person} index={i} />
+              {personLabel(person, i)}
+            </span>
+          ))}
+          <span>Ranked by the joint score, shown on the right.</span>
+        </p>
+      )}
 
       {/* Rows keep a stable DOM order and slide to their rank, so re-sorting animates. */}
       <ol className="relative" style={{ height: results.length * ROW }}>
@@ -75,6 +97,20 @@ export function RankingList({ results, hasCriteria, selectedId, shortlist, onSel
                   </span>
                   {r.excluded ? (
                     <span className="text-xs text-muted-foreground">{r.excluded}</span>
+                  ) : split ? (
+                    <span className="mt-1 block space-y-0.5">
+                      {people.map((person, i) => (
+                        <span key={i} className="block h-1 overflow-hidden rounded-full bg-muted">
+                          <span
+                            className="block h-full rounded-full transition-all duration-500"
+                            style={{
+                              width: `${Math.max(3, r.matches[i])}%`,
+                              background: PERSON_COLORS[i],
+                            }}
+                          />
+                        </span>
+                      ))}
+                    </span>
                   ) : (
                     <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-muted">
                       <span

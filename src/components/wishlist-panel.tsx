@@ -1,7 +1,8 @@
 "use client";
 
-import { Bike, PoundSterling, RotateCcw } from "lucide-react";
+import { Bike, PoundSterling, RotateCcw, User, Users } from "lucide-react";
 
+import { PERSON_COLORS, PersonBadge } from "@/components/person-badge";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -24,12 +25,18 @@ import {
   type Weight,
   type Weights,
 } from "@/lib/categories";
-import type { Prefs } from "@/lib/scoring";
+import { hasWishes, personLabel, type Person, type Prefs } from "@/lib/scoring";
+import { MAX_NAME } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
 type Props = {
   prefs: Prefs;
-  onChange: (patch: Partial<Prefs>) => void;
+  /** Whose wishlist the sliders show, as an index into `prefs.people`. */
+  editing: number;
+  onPerson: (index: number, patch: Partial<Person>) => void;
+  onBudget: (budget: number | null) => void;
+  onEditing: (index: number) => void;
+  onTogether: (on: boolean) => void;
 };
 
 const first = (value: number | readonly number[]) =>
@@ -41,22 +48,108 @@ function presetWeights(weights: Partial<Weights>): Weights {
   return { ...emptyWeights(), ...weights };
 }
 
-export function WishlistPanel({ prefs, onChange }: Props) {
-  const { weights, budget, commuteMax, commuteTo } = prefs;
+const MODES = [
+  { together: false, label: "Just me", icon: User },
+  { together: true, label: "Two of us", icon: Users },
+];
+
+export function WishlistPanel({ prefs, editing, onPerson, onBudget, onEditing, onTogether }: Props) {
+  const { people, budget } = prefs;
+  const together = people.length > 1;
+  const index = Math.min(editing, people.length - 1);
+  const person = people[index];
+  const other = together ? people[1 - index] : null;
+  const { weights, commuteMax, commuteTo } = person;
+  const name = personLabel(person, index);
+
   const activePreset = PRESETS.find((p) => {
     const target = presetWeights(p.weights);
     return CATEGORY_IDS.every((id) => target[id] === weights[id]);
   });
-  const anyActive = CATEGORY_IDS.some((id) => weights[id] > 0);
+  const anyActive = hasWishes(person);
 
-  const setWeight = (id: CategoryId, value: Weight) =>
-    onChange({ weights: { ...weights, [id]: value } });
+  const setWeights = (next: Weights) => onPerson(index, { weights: next });
+  const setWeight = (id: CategoryId, value: Weight) => setWeights({ ...weights, [id]: value });
 
   return (
     <div className="space-y-7">
+      <section className="space-y-3">
+        <div
+          className="grid grid-cols-2 gap-1 rounded-full bg-muted p-1"
+          role="group"
+          aria-label="Who is choosing"
+        >
+          {MODES.map((mode) => {
+            const Icon = mode.icon;
+            const active = mode.together === together;
+            return (
+              <button
+                key={mode.label}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onTogether(mode.together)}
+                className={cn(
+                  "flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+                  active ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Icon className="size-4" /> {mode.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {together && (
+          <div className="space-y-2.5 rounded-xl border bg-card p-3">
+            <div className="grid grid-cols-2 gap-2" role="group" aria-label="Whose wishlist to edit">
+              {people.map((p, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  aria-pressed={i === index}
+                  onClick={() => onEditing(i)}
+                  className={cn(
+                    "flex min-w-0 items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-sm transition focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+                    i === index
+                      ? "bg-secondary font-semibold"
+                      : "text-muted-foreground hover:bg-secondary/60",
+                  )}
+                  style={i === index ? { borderColor: PERSON_COLORS[i] } : undefined}
+                >
+                  <PersonBadge person={p} index={i} className="size-5 text-[10px]" />
+                  <span className="min-w-0 flex-1 truncate">{personLabel(p, i)}</span>
+                  <span className="shrink-0 text-xs font-normal text-muted-foreground">
+                    {hasWishes(p)
+                      ? `${CATEGORY_IDS.filter((id) => p.weights[id] > 0).length} picked`
+                      : "Empty"}
+                  </span>
+                </button>
+              ))}
+            </div>
+            <label className="flex items-center gap-2 text-sm">
+              <span className="shrink-0 text-muted-foreground">Name</span>
+              <input
+                value={person.name}
+                maxLength={MAX_NAME}
+                placeholder={name}
+                onChange={(event) => onPerson(index, { name: event.target.value })}
+                className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              />
+            </label>
+            <p className="text-xs text-muted-foreground">
+              {other && !hasWishes(other)
+                ? `${personLabel(other, 1 - index)} has not picked anything yet, so the map follows ${name} alone.`
+                : !anyActive
+                  ? `Pick what matters to ${name} and the map will weigh you both.`
+                  : "The map shows a joint score that leans towards whoever is less happy, so somewhere you both like comes out on top."}
+            </p>
+          </div>
+        )}
+      </section>
+
       <section className="space-y-2.5">
         <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-          Start with a vibe
+          {together ? `Start ${name} with a vibe` : "Start with a vibe"}
         </h2>
         <div className="flex flex-wrap gap-2">
           {PRESETS.map((preset) => (
@@ -65,7 +158,7 @@ export function WishlistPanel({ prefs, onChange }: Props) {
               type="button"
               title={preset.blurb}
               aria-pressed={activePreset?.id === preset.id}
-              onClick={() => onChange({ weights: presetWeights(preset.weights) })}
+              onClick={() => setWeights(presetWeights(preset.weights))}
               className={cn(
                 "rounded-full border px-3 py-1.5 text-sm font-medium transition hover:-translate-y-0.5 hover:shadow-sm focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
                 activePreset?.id === preset.id
@@ -85,13 +178,13 @@ export function WishlistPanel({ prefs, onChange }: Props) {
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-            What matters to you
+            {together ? `What matters to ${name}` : "What matters to you"}
           </h2>
           <Button
             variant="ghost"
             size="xs"
             disabled={!anyActive}
-            onClick={() => onChange({ weights: emptyWeights() })}
+            onClick={() => setWeights(emptyWeights())}
           >
             <RotateCcw /> Clear
           </Button>
@@ -100,6 +193,7 @@ export function WishlistPanel({ prefs, onChange }: Props) {
         <ul className="space-y-1">
           {CATEGORIES.map((cat) => {
             const value = weights[cat.id];
+            const theirs = other?.weights[cat.id] ?? 0;
             const Icon = cat.icon;
             return (
               <li
@@ -145,6 +239,12 @@ export function WishlistPanel({ prefs, onChange }: Props) {
                     value={[value]}
                     onValueChange={(v) => setWeight(cat.id, first(v) as Weight)}
                   />
+                  {other && theirs > 0 && (
+                    <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <PersonBadge person={other} index={1 - index} />
+                      {personLabel(other, 1 - index)}: {WEIGHT_LABELS[theirs as Weight].toLowerCase()}
+                    </p>
+                  )}
                 </div>
               </li>
             );
@@ -178,10 +278,11 @@ export function WishlistPanel({ prefs, onChange }: Props) {
             value={[budget ?? RENT_MAX]}
             onValueChange={(v) => {
               const next = first(v);
-              onChange({ budget: next >= RENT_MAX ? null : next });
+              onBudget(next >= RENT_MAX ? null : next);
             }}
           />
           <p className="text-xs text-muted-foreground">
+            {together && "One rent for you both. "}
             Rents are rough estimates for comparing areas. Check live listings before you fall in
             love.
           </p>
@@ -190,7 +291,12 @@ export function WishlistPanel({ prefs, onChange }: Props) {
         <div className="space-y-2 rounded-xl border bg-card p-3">
           <div className="flex items-center justify-between gap-2 text-sm">
             <span id="label-commute" className="flex items-center gap-2 font-medium">
-              <Bike className="size-4 text-muted-foreground" /> Cycle time
+              {together ? (
+                <PersonBadge person={person} index={index} />
+              ) : (
+                <Bike className="size-4 text-muted-foreground" />
+              )}
+              {together ? `${name}'s cycle time` : "Cycle time"}
             </span>
             <span className={commuteMax === null ? "text-muted-foreground" : "font-semibold"}>
               {commuteMax === null ? "Any" : `Up to ${commuteMax} min`}
@@ -199,7 +305,7 @@ export function WishlistPanel({ prefs, onChange }: Props) {
           <Select
             items={DESTINATION_ITEMS}
             value={commuteTo}
-            onValueChange={(value) => value && onChange({ commuteTo: String(value) })}
+            onValueChange={(value) => value && onPerson(index, { commuteTo: String(value) })}
           >
             <SelectTrigger className="w-full" aria-label="Where you travel to most">
               <SelectValue />
@@ -220,11 +326,12 @@ export function WishlistPanel({ prefs, onChange }: Props) {
             value={[commuteMax ?? COMMUTE_MAX]}
             onValueChange={(v) => {
               const next = first(v);
-              onChange({ commuteMax: next >= COMMUTE_MAX ? null : next });
+              onPerson(index, { commuteMax: next >= COMMUTE_MAX ? null : next });
             }}
           />
           <p className="text-xs text-muted-foreground">
             Routed along real streets and cycle paths at an easy pace, centre to centre.
+            {other && ` ${personLabel(other, 1 - index)} sets their own on their wishlist.`}
           </p>
         </div>
       </section>

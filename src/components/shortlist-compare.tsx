@@ -2,20 +2,31 @@
 
 import { Heart, X } from "lucide-react";
 
+import { PersonBadge } from "@/components/person-badge";
+import { DESTINATIONS } from "@/lib/areas";
 import { CATEGORIES, type Weights } from "@/lib/categories";
-import { matchColor, type AreaResult } from "@/lib/scoring";
+import { hasWishes, matchColor, personLabel, type AreaResult, type Person } from "@/lib/scoring";
 import { MAX_SHORTLIST } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
 type Props = {
   results: AreaResult[];
   hasCriteria: boolean;
+  /** The strongest wish anyone has for each category. */
   weights: Weights;
+  people: Person[];
   onSelect: (id: string) => void;
   onRemove: (id: string) => void;
 };
 
-export function ShortlistCompare({ results, hasCriteria, weights, onSelect, onRemove }: Props) {
+export function ShortlistCompare({
+  results,
+  hasCriteria,
+  weights,
+  people,
+  onSelect,
+  onRemove,
+}: Props) {
   if (results.length === 0) {
     return (
       <div className="rounded-2xl border border-dashed p-8 text-center">
@@ -35,6 +46,8 @@ export function ShortlistCompare({ results, hasCriteria, weights, onSelect, onRe
   };
   const cols = { gridTemplateColumns: `7.5rem repeat(${results.length}, minmax(0, 1fr))` };
   const rows = [...CATEGORIES].sort((a, b) => weights[b.id] - weights[a.id]);
+  const together = people.length > 1;
+  const several = results.length > 1;
 
   return (
     <div className="space-y-1 text-sm">
@@ -63,23 +76,65 @@ export function ShortlistCompare({ results, hasCriteria, weights, onSelect, onRe
         ))}
       </div>
 
+      {together &&
+        hasCriteria &&
+        people.map(
+          (person, i) =>
+            hasWishes(person) && (
+              <Row
+                key={i}
+                cols={cols}
+                label={
+                  <>
+                    <PersonBadge person={person} index={i} />
+                    <span className="truncate">{personLabel(person, i)}</span>
+                  </>
+                }
+              >
+                {results.map((r) => (
+                  <Cell
+                    key={r.area.id}
+                    best={several && r.matches[i] === best((x) => x.matches[i])}
+                  >
+                    {r.matches[i]}%
+                  </Cell>
+                ))}
+              </Row>
+            ),
+        )}
       <Row label="Rent (approx.)" cols={cols}>
         {results.map((r) => (
-          <Cell key={r.area.id} best={results.length > 1 && r.area.rent === best((x) => x.area.rent, true)}>
+          <Cell key={r.area.id} best={several && r.area.rent === best((x) => x.area.rent, true)}>
             £{r.area.rent.toLocaleString("en-GB")}
           </Cell>
         ))}
       </Row>
-      <Row label="Cycle time" cols={cols}>
-        {results.map((r) => (
-          <Cell
-            key={r.area.id}
-            best={results.length > 1 && r.commuteMins === best((x) => x.commuteMins, true)}
+      {people.map((person, i) => {
+        const destination = DESTINATIONS.find((d) => d.id === person.commuteTo) ?? DESTINATIONS[0];
+        return (
+          <Row
+            key={i}
+            cols={cols}
+            label={
+              <>
+                {together && <PersonBadge person={person} index={i} />}
+                <span className="truncate" title={`Cycle time to ${destination.label}`}>
+                  {together ? "Cycle" : "Cycle time"}
+                </span>
+              </>
+            }
           >
-            {r.commuteMins} min
-          </Cell>
-        ))}
-      </Row>
+            {results.map((r) => (
+              <Cell
+                key={r.area.id}
+                best={several && r.commuteMins[i] === best((x) => x.commuteMins[i], true)}
+              >
+                {r.commuteMins[i]} min
+              </Cell>
+            ))}
+          </Row>
+        );
+      })}
       {rows.map((cat) => (
         <Row key={cat.id} label={cat.label} cols={cols} muted={weights[cat.id] === 0}>
           {results.map((r) => {
@@ -87,7 +142,7 @@ export function ShortlistCompare({ results, hasCriteria, weights, onSelect, onRe
             return (
               <Cell
                 key={r.area.id}
-                best={results.length > 1 && count > 0 && count === best((x) => x.stats.counts[cat.id])}
+                best={several && count > 0 && count === best((x) => x.stats.counts[cat.id])}
               >
                 {count}
               </Cell>
@@ -108,7 +163,7 @@ function Row({
   muted,
   children,
 }: {
-  label: string;
+  label: React.ReactNode;
   cols: React.CSSProperties;
   muted?: boolean;
   children: React.ReactNode;
@@ -118,7 +173,7 @@ function Row({
       className={cn("grid items-center gap-2 border-t py-1.5", muted && "opacity-55")}
       style={cols}
     >
-      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">{label}</span>
       {children}
     </div>
   );

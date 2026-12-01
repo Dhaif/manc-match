@@ -14,8 +14,21 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WishlistPanel } from "@/components/wishlist-panel";
 import { AREAS } from "@/lib/areas";
 import { CATEGORY_IDS } from "@/lib/categories";
-import { buildAreaStats, rankAreas, type PlacesData, type Prefs } from "@/lib/scoring";
-import { MAX_SHORTLIST, parseState, serializeState, type AppState } from "@/lib/url-state";
+import {
+  buildAreaStats,
+  rankAreas,
+  sharedWeights,
+  type Person,
+  type PlacesData,
+  type Prefs,
+} from "@/lib/scoring";
+import {
+  MAX_SHORTLIST,
+  newPerson,
+  parseState,
+  serializeState,
+  type AppState,
+} from "@/lib/url-state";
 
 type Load =
   | { status: "loading" }
@@ -28,6 +41,8 @@ export default function MancMatch() {
   const [attempt, setAttempt] = useState(0);
   const [tab, setTab] = useState("wishlist");
   const surprised = useRef<Set<string>>(new Set());
+  /** The second person's wishlist, kept while "Just me" is on in case they come back. */
+  const benched = useRef<Person | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -51,14 +66,14 @@ export default function MancMatch() {
   const data = load.status === "ready" ? load.data : null;
   const stats = useMemo(() => (data ? buildAreaStats(data) : null), [data]);
 
-  const { weights, budget, commuteTo, commuteMax, selected, shortlist } = state;
-  const prefs: Prefs = useMemo(
-    () => ({ weights, budget, commuteTo, commuteMax }),
-    [weights, budget, commuteTo, commuteMax],
-  );
+  const { people, budget, selected, shortlist, editing } = state;
+  const prefs: Prefs = useMemo(() => ({ people, budget }), [people, budget]);
   const results = useMemo(() => (stats ? rankAreas(stats, prefs) : []), [stats, prefs]);
+  /** The strongest wish either person has for each category. */
+  const weights = useMemo(() => sharedWeights(people), [people]);
   const activeCategories = useMemo(() => CATEGORY_IDS.filter((id) => weights[id] > 0), [weights]);
   const hasCriteria = activeCategories.length > 0;
+  const together = people.length > 1;
 
   const selectedResult = results.find((r) => r.area.id === selected) ?? null;
   const shortlistResults = shortlist
@@ -70,10 +85,33 @@ export default function MancMatch() {
     (id: string | null) => setState((s) => ({ ...s, selected: id })),
     [],
   );
-  const changePrefs = useCallback(
-    (patch: Partial<Prefs>) => setState((s) => ({ ...s, ...patch })),
+  const changePerson = useCallback(
+    (index: number, patch: Partial<Person>) =>
+      setState((s) => ({
+        ...s,
+        people: s.people.map((person, i) => (i === index ? { ...person, ...patch } : person)),
+      })),
     [],
   );
+  const changeBudget = useCallback(
+    (next: number | null) => setState((s) => ({ ...s, budget: next })),
+    [],
+  );
+  const changeEditing = useCallback(
+    (index: number) => setState((s) => ({ ...s, editing: index })),
+    [],
+  );
+
+  const setTogether = (on: boolean) => {
+    if (on === together) return;
+    if (on) {
+      // Open the newcomer's sliders straight away, since they are the ones to fill in.
+      setState((s) => ({ ...s, people: [s.people[0], benched.current ?? newPerson()], editing: 1 }));
+    } else {
+      benched.current = people[1];
+      setState((s) => ({ ...s, people: [s.people[0]], editing: 0 }));
+    }
+  };
 
   const toggleShortlist = (id: string) => {
     if (shortlist.includes(id)) {
@@ -135,7 +173,7 @@ export default function MancMatch() {
         total={AREAS.length}
         hasCriteria={hasCriteria}
         weights={weights}
-        commuteTo={commuteTo}
+        people={people}
         data={data}
         shortlisted={shortlist.includes(selectedResult.area.id)}
         onToggleShortlist={() => toggleShortlist(selectedResult.area.id)}
@@ -154,7 +192,9 @@ export default function MancMatch() {
                 Manc <span className="text-primary italic">Match</span>
               </h1>
               <p className="mt-1.5 text-sm text-muted-foreground">
-                Slide what you love. Watch Manchester light up.
+                {together
+                  ? "Two wishlists, one map. Find where you both fit."
+                  : "Slide what you love. Watch Manchester light up."}
               </p>
             </div>
             <div className="flex shrink-0 gap-1.5">
@@ -217,7 +257,14 @@ export default function MancMatch() {
               </TabsList>
 
               <TabsContent value="wishlist" className="pt-3">
-                <WishlistPanel prefs={prefs} onChange={changePrefs} />
+                <WishlistPanel
+                  prefs={prefs}
+                  editing={editing}
+                  onPerson={changePerson}
+                  onBudget={changeBudget}
+                  onEditing={changeEditing}
+                  onTogether={setTogether}
+                />
               </TabsContent>
 
               <TabsContent value="ranking" className="pt-3">
@@ -231,6 +278,7 @@ export default function MancMatch() {
                   <RankingList
                     results={results}
                     hasCriteria={hasCriteria}
+                    people={people}
                     selectedId={selected}
                     shortlist={shortlist}
                     onSelect={select}
@@ -243,6 +291,7 @@ export default function MancMatch() {
                   results={shortlistResults}
                   hasCriteria={hasCriteria}
                   weights={weights}
+                  people={people}
                   onSelect={select}
                   onRemove={toggleShortlist}
                 />

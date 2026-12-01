@@ -32,13 +32,20 @@ export type PlacesData = {
   categories: Record<CategoryId, Place[]>;
 };
 
-export type Prefs = {
+export type Person = {
+  /** Shown next to this person's scores. Empty until they type one. */
+  name: string;
   weights: Weights;
-  /** Maximum monthly rent, or null for any. */
-  budget: number | null;
   commuteTo: string;
   /** Maximum cycle time in minutes, or null for any. */
   commuteMax: number | null;
+};
+
+export type Prefs = {
+  /** One person choosing alone, or two choosing together. */
+  people: Person[];
+  /** Maximum monthly rent, or null for any. A couple shares one rent. */
+  budget: number | null;
 };
 
 export type AreaStats = {
@@ -51,9 +58,13 @@ export type AreaStats = {
 export type AreaResult = {
   area: Area;
   stats: AreaStats;
+  /** What the map and the ranking go by: one person's match, or the joint score for two. */
   match: number;
+  /** Each person's own match, in the order of `Prefs.people`. */
+  matches: number[];
   rank: number;
-  commuteMins: number;
+  /** Each person's cycle time to where they travel most. */
+  commuteMins: number[];
   /** Why the area is ruled out, if it is. */
   excluded: string | null;
 };
@@ -157,30 +168,79 @@ export function buildAreaStats(data: PlacesData): Record<string, AreaStats> {
   return stats;
 }
 
+export const hasWishes = (person: Person) => CATEGORY_IDS.some((id) => person.weights[id] > 0);
+
+/** The name to show for a person: their own, or "Person A" and "Person B". */
+export const personLabel = (person: Person, index: number) =>
+  person.name.trim() || `Person ${"AB"[index] ?? index + 1}`;
+
+/** The strongest wish anyone has for each category. */
+export function sharedWeights(people: Person[]): Weights {
+  return Object.fromEntries(
+    CATEGORY_IDS.map((id) => [id, Math.max(0, ...people.map((p) => p.weights[id]))]),
+  ) as Weights;
+}
+
+/** How well an area fits one wishlist, from 0 to 100. */
+function matchFor(stats: AreaStats, weights: Weights) {
+  const active = CATEGORY_IDS.filter((id) => weights[id] > 0);
+  const total = active.reduce((sum, id) => sum + WEIGHT_VALUES[weights[id]], 0);
+  if (total === 0) return 0;
+  const weighted = active.reduce((sum, id) => sum + WEIGHT_VALUES[weights[id]] * stats.strength[id], 0);
+  return Math.round((weighted / total) * 100);
+}
+
+/**
+ * One score for two people. It leans three to one towards whoever is less
+ * happy, so an area you both like beats one that thrills only one of you.
+ */
+export function jointMatch(matches: number[]) {
+  if (matches.length === 0) return 0;
+  if (matches.length === 1) return matches[0];
+  return Math.round(0.75 * Math.min(...matches) + 0.25 * Math.max(...matches));
+}
+
+/** A few words on how an area suits two people, once both have a wishlist. */
+export function verdict(matches: number[], people: Person[]): string | null {
+  if (people.length < 2 || !people.every(hasWishes)) return null;
+  const [a, b] = matches;
+  if (Math.abs(a - b) >= 15) {
+    const happier = a > b ? 0 : 1;
+    return `Better for ${personLabel(people[happier], happier)}`;
+  }
+  return Math.min(a, b) >= 60 ? "Works for you both" : "Evenly matched";
+}
+
 export function rankAreas(stats: Record<string, AreaStats>, prefs: Prefs): AreaResult[] {
-  const active = CATEGORY_IDS.filter((id) => prefs.weights[id] > 0);
-  const totalWeight = active.reduce((sum, id) => sum + WEIGHT_VALUES[prefs.weights[id]], 0);
+  const { people, budget } = prefs;
+  const together = people.length > 1;
+  const whose = (index: number) => (together ? ` for ${personLabel(people[index], index)}` : "");
 
   const results = AREAS.map((area) => {
     const s = stats[area.id];
-    const weighted = active.reduce(
-      (sum, id) => sum + WEIGHT_VALUES[prefs.weights[id]] * s.strength[id],
-      0,
-    );
-    const match = totalWeight > 0 ? Math.round((weighted / totalWeight) * 100) : 0;
-    const commuteMins = cycleMinutes(area, prefs.commuteTo);
+    const matches = people.map((person) => matchFor(s, person.weights));
+    // Someone who has not picked anything yet has no say in the joint score.
+    const match = jointMatch(matches.filter((_, i) => hasWishes(people[i])));
+    const commuteMins = people.map((person) => cycleMinutes(area, person.commuteTo));
 
     let excluded: string | null = null;
-    const missing = active.find((id) => prefs.weights[id] === 3 && s.counts[id] === 0);
-    if (prefs.budget !== null && area.rent > prefs.budget) {
+    const tooFar = people.findIndex(
+      (person, i) => person.commuteMax !== null && commuteMins[i] > person.commuteMax,
+    );
+    let missing: CategoryId | undefined;
+    const missingFor = people.findIndex((person) => {
+      missing = CATEGORY_IDS.find((id) => person.weights[id] === 3 && s.counts[id] === 0);
+      return missing !== undefined;
+    });
+    if (budget !== null && area.rent > budget) {
       excluded = "Over budget";
-    } else if (prefs.commuteMax !== null && commuteMins > prefs.commuteMax) {
-      excluded = "Too far to cycle";
+    } else if (tooFar >= 0) {
+      excluded = `Too far to cycle${whose(tooFar)}`;
     } else if (missing) {
-      excluded = `No ${CATEGORY_BY_ID[missing].singular} nearby`;
+      excluded = `No ${CATEGORY_BY_ID[missing].singular} nearby${whose(missingFor)}`;
     }
 
-    return { area, stats: s, match, rank: 0, commuteMins, excluded };
+    return { area, stats: s, match, matches, rank: 0, commuteMins, excluded };
   });
 
   results.sort(
