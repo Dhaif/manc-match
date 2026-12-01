@@ -71,7 +71,7 @@ const NOT_A_PLACE = /\bparking\b|car park/i;
 /** Names that match a category's search but are not what the slider means. */
 const NOT_THIS = {
   park: /allotment|memorial|monument|\bbench\b|graveyard|cemetery|friends of/i,
-  books: /\bnews\b|newsagent|newsstand|convenience/i,
+  books: /news|convenience/i,
 };
 
 /** Listings this close with the same name are one place entered twice. */

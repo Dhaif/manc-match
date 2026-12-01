@@ -100,6 +100,7 @@ test("listings nobody has reviewed are left out", () => {
 
 test("newsagents are not bookshops and allotments are not parks", () => {
   assert.equal(classify(place({ name: "City News", found: ["books"] }), config), null);
+  assert.equal(classify(place({ name: "Newslink", found: ["books"] }), config), null);
   assert.equal(classify(place({ name: "Humphrey Park Allotment", found: ["park"] }), config), null);
   assert.equal(classify(place({ name: "Wimmy Foods Parking", found: ["grocery"] }), config), null);
 });

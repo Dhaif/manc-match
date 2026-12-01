@@ -27,7 +27,7 @@ export const AREAS: Area[] = [
   { id: "old-trafford", name: "Old Trafford", lat: 53.4608, lng: -2.2755, tagline: "Terraces between two stadiums and a quick tram into town.", rent: 950, displayRadius: SUBURB },
   { id: "whalley-range", name: "Whalley Range", lat: 53.4494, lng: -2.2575, tagline: "Leafy avenues, big Victorian houses and a quieter pace.", rent: 900, displayRadius: SUBURB },
   { id: "chorlton", name: "Chorlton", lat: 53.4425, lng: -2.2772, tagline: "Independent everything, with the water park and meadows next door.", rent: 1050, displayRadius: SUBURB },
-  { id: "stretford", name: "Stretford", lat: 53.4477, lng: -2.3234, tagline: "A town centre mid-makeover, on the canal and the tram.", rent: 900, displayRadius: SUBURB },
+  { id: "stretford", name: "Stretford", lat: 53.4457, lng: -2.307, tagline: "A town centre mid-makeover, on the canal and the tram.", rent: 900, displayRadius: SUBURB },
   { id: "rusholme", name: "Rusholme", lat: 53.4525, lng: -2.2189, tagline: "The Curry Mile, late-night dessert and two parks to choose from.", rent: 900, displayRadius: SUBURB },
   { id: "fallowfield", name: "Fallowfield", lat: 53.4448, lng: -2.2215, tagline: "Student heartland: lively, cheap eats and never quite asleep.", rent: 900, displayRadius: SUBURB },
   { id: "withington", name: "Withington", lat: 53.4336, lng: -2.2293, tagline: "A proper village high street with murals and a lot of community spirit.", rent: 950, displayRadius: SUBURB },
