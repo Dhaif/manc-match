@@ -131,6 +131,8 @@
 .area-marker {
   cursor: pointer;
   border-radius: 9999px;
+  /* Room round a pill that has shrunk to a dot, so it can still be tapped. */
+  padding: 5px;
   font-family: var(--font-sans);
   transition: transform 0.2s ease;
 }
@@ -201,6 +203,20 @@
   height: auto;
   padding: 0.25rem 0.6rem;
   background: white;
+}
+.area-marker[data-excluded="true"]:not([data-selected="true"]) > span > * {
+  display: none;
+}
+.area-marker[data-compact="true"] > span {
+  width: 0.7rem;
+  height: 0.7rem;
+  padding: 0;
+  border-color: white;
+  background: var(--match);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.14);
+}
+.area-marker[data-compact="true"] > span > * {
+  display: none;
 }
 
 .place-popup .maplibregl-popup-content {

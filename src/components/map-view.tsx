@@ -21,6 +21,8 @@ const BOUNDS: [[number, number], [number, number]] = [
 const FIT = { padding: 44 };
 /** Below this zoom, unranked area names are hidden to keep the centre legible. */
 const NAME_ZOOM = 11.8;
+/** Clear space kept between two score pills, in pixels. */
+const PILL_GAP = 3;
 
 type Props = {
   results: AreaResult[];
@@ -124,6 +126,9 @@ export function MapView({ results, hasCriteria, data, activeCategories, selected
   const mapRef = useRef<MapLibreMap | null>(null);
   const markersRef = useRef<Record<string, HTMLButtonElement>>({});
   const onSelectRef = useRef(onSelect);
+  /** True while the whole-city view is showing and nobody has moved it. */
+  const overviewRef = useRef(true);
+  const declutterRef = useRef<() => void>(() => {});
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -140,9 +145,43 @@ export function MapView({ results, hasCriteria, data, activeCategories, selected
       fitBoundsOptions: FIT,
       minZoom: 9,
       maxZoom: 17,
+      // A flat, north-up map: a stray two-finger twist on a phone should not turn the city round.
+      dragRotate: false,
+      pitchWithRotate: false,
+      touchPitch: false,
       attributionControl: { compact: true },
     });
+    map.touchZoomRotate.disableRotation();
     mapRef.current = map;
+
+    // Pills that would overlap a better match shrink to a dot. The best match
+    // claims its space first, so the podium always stays readable.
+    let pending = 0;
+    const declutter = () => {
+      cancelAnimationFrame(pending);
+      pending = requestAnimationFrame(() => {
+        const markers = Object.values(markersRef.current)
+          .filter((el) => el.dataset.excluded !== "true" || el.dataset.selected === "true")
+          .sort((a, b) => Number(b.style.zIndex) - Number(a.style.zIndex));
+        // Measure every pill at full size before deciding which ones give way.
+        for (const el of markers) el.dataset.compact = "false";
+        const boxes = markers.map((el) => (el.firstElementChild ?? el).getBoundingClientRect());
+        const placed: DOMRect[] = [];
+        markers.forEach((el, i) => {
+          const box = boxes[i];
+          const blocked = placed.some(
+            (other) =>
+              box.left < other.right + PILL_GAP &&
+              box.right > other.left - PILL_GAP &&
+              box.top < other.bottom + PILL_GAP &&
+              box.bottom > other.top - PILL_GAP,
+          );
+          if (blocked && el.dataset.selected !== "true") el.dataset.compact = "true";
+          else placed.push(box);
+        });
+      });
+    };
+    declutterRef.current = declutter;
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
 
     let loaded = false;
@@ -238,17 +277,27 @@ export function MapView({ results, hasCriteria, data, activeCategories, selected
 
       const markFar = () => {
         map.getContainer().dataset.far = String(map.getZoom() < NAME_ZOOM);
+        declutter();
       };
       map.on("zoom", markFar);
       markFar();
+      map.on("movestart", (event) => {
+        // Only a person moving the map leaves the whole-city view; the map's own fits do not.
+        if ("originalEvent" in event && event.originalEvent) overviewRef.current = false;
+      });
 
       setReady(true);
     });
 
-    const resize = new ResizeObserver(() => map.resize());
+    const resize = new ResizeObserver(() => {
+      map.resize();
+      if (overviewRef.current) map.fitBounds(BOUNDS, { ...FIT, duration: 0 });
+      declutter();
+    });
     resize.observe(containerRef.current);
 
     return () => {
+      cancelAnimationFrame(pending);
       resize.disconnect();
       markersRef.current = {};
       mapRef.current = null;
@@ -282,6 +331,7 @@ export function MapView({ results, hasCriteria, data, activeCategories, selected
       );
       el.title = r.area.name;
     }
+    declutterRef.current();
   }, [ready, results, selectedId, hasCriteria]);
 
   useEffect(() => {
@@ -297,6 +347,7 @@ export function MapView({ results, hasCriteria, data, activeCategories, selected
     if (!ready || !map) return;
     const area = AREAS.find((a) => a.id === selectedId);
     if (area) {
+      overviewRef.current = false;
       const target = map.getContainer().clientHeight < 420 ? 12.7 : 13.4;
       map.flyTo({ center: [area.lng, area.lat], zoom: Math.max(map.getZoom(), target), duration: 1100 });
     }
@@ -333,6 +384,7 @@ export function MapView({ results, hasCriteria, data, activeCategories, selected
             type="button"
             onClick={() => {
               onSelect(null);
+              overviewRef.current = true;
               mapRef.current?.fitBounds(BOUNDS, { ...FIT, duration: 900 });
             }}
             className="absolute top-3 left-3 rounded-full border bg-background/95 px-3 py-1.5 text-xs font-medium shadow-sm backdrop-blur transition hover:bg-background"
