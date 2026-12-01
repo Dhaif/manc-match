@@ -224,7 +224,7 @@ export function WishlistPanel({ prefs, onChange }: Props) {
             }}
           />
           <p className="text-xs text-muted-foreground">
-            Estimated from distance at an easy pace, so treat it as a guide.
+            Routed along real streets and cycle paths at an easy pace, centre to centre.
           </p>
         </div>
       </section>

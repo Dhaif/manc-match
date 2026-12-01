@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "data": "node scripts/fetch-places.mjs",
+    "cycle": "node scripts/fetch-cycle-times.mjs",
     "test": "node --test \"scripts/*.test.mjs\"",
     "predev": "node scripts/copy-map-worker.mjs",
     "prebuild": "node scripts/copy-map-worker.mjs"

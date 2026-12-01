@@ -1,0 +1,238 @@
+{
+  "generatedAt": "2026-12-01",
+  "source": "OSRM bike routing on OpenStreetMap data, hosted by FOSSGIS",
+  "minutes": {
+    "northern-quarter": {
+      "centre": 8,
+      "oxford-road": 16,
+      "mediacity": 25,
+      "trafford-park": 35,
+      "airport": 73,
+      "stockport": 54
+    },
+    "ancoats": {
+      "centre": 12,
+      "oxford-road": 17,
+      "mediacity": 30,
+      "trafford-park": 40,
+      "airport": 75,
+      "stockport": 53
+    },
+    "castlefield": {
+      "centre": 6,
+      "oxford-road": 17,
+      "mediacity": 17,
+      "trafford-park": 27,
+      "airport": 64,
+      "stockport": 57
+    },
+    "salford-quays": {
+      "centre": 21,
+      "oxford-road": 31,
+      "mediacity": 3,
+      "trafford-park": 16,
+      "airport": 64,
+      "stockport": 69
+    },
+    "hulme": {
+      "centre": 10,
+      "oxford-road": 11,
+      "mediacity": 20,
+      "trafford-park": 27,
+      "airport": 58,
+      "stockport": 50
+    },
+    "old-trafford": {
+      "centre": 17,
+      "oxford-road": 20,
+      "mediacity": 17,
+      "trafford-park": 21,
+      "airport": 54,
+      "stockport": 54
+    },
+    "whalley-range": {
+      "centre": 18,
+      "oxford-road": 19,
+      "mediacity": 26,
+      "trafford-park": 30,
+      "airport": 51,
+      "stockport": 44
+    },
+    "chorlton": {
+      "centre": 25,
+      "oxford-road": 28,
+      "mediacity": 24,
+      "trafford-park": 28,
+      "airport": 43,
+      "stockport": 47
+    },
+    "stretford": {
+      "centre": 29,
+      "oxford-road": 32,
+      "mediacity": 21,
+      "trafford-park": 19,
+      "airport": 43,
+      "stockport": 48
+    },
+    "rusholme": {
+      "centre": 22,
+      "oxford-road": 15,
+      "mediacity": 35,
+      "trafford-park": 40,
+      "airport": 58,
+      "stockport": 37
+    },
+    "fallowfield": {
+      "centre": 28,
+      "oxford-road": 23,
+      "mediacity": 40,
+      "trafford-park": 44,
+      "airport": 53,
+      "stockport": 35
+    },
+    "withington": {
+      "centre": 28,
+      "oxford-road": 24,
+      "mediacity": 40,
+      "trafford-park": 44,
+      "airport": 46,
+      "stockport": 30
+    },
+    "west-didsbury": {
+      "centre": 31,
+      "oxford-road": 27,
+      "mediacity": 39,
+      "trafford-park": 39,
+      "airport": 41,
+      "stockport": 32
+    },
+    "didsbury": {
+      "centre": 38,
+      "oxford-road": 34,
+      "mediacity": 45,
+      "trafford-park": 43,
+      "airport": 41,
+      "stockport": 27
+    },
+    "burnage": {
+      "centre": 35,
+      "oxford-road": 29,
+      "mediacity": 46,
+      "trafford-park": 50,
+      "airport": 49,
+      "stockport": 24
+    },
+    "levenshulme": {
+      "centre": 30,
+      "oxford-road": 24,
+      "mediacity": 46,
+      "trafford-park": 50,
+      "airport": 58,
+      "stockport": 27
+    },
+    "heaton-moor": {
+      "centre": 44,
+      "oxford-road": 39,
+      "mediacity": 56,
+      "trafford-park": 59,
+      "airport": 51,
+      "stockport": 14
+    },
+    "stockport": {
+      "centre": 53,
+      "oxford-road": 47,
+      "mediacity": 68,
+      "trafford-park": 67,
+      "airport": 52,
+      "stockport": 2
+    },
+    "cheadle": {
+      "centre": 50,
+      "oxford-road": 46,
+      "mediacity": 54,
+      "trafford-park": 51,
+      "airport": 34,
+      "stockport": 22
+    },
+    "northenden": {
+      "centre": 41,
+      "oxford-road": 41,
+      "mediacity": 37,
+      "trafford-park": 34,
+      "airport": 28,
+      "stockport": 36
+    },
+    "sale": {
+      "centre": 40,
+      "oxford-road": 43,
+      "mediacity": 33,
+      "trafford-park": 29,
+      "airport": 41,
+      "stockport": 51
+    },
+    "timperley": {
+      "centre": 53,
+      "oxford-road": 55,
+      "mediacity": 50,
+      "trafford-park": 46,
+      "airport": 29,
+      "stockport": 55
+    },
+    "altrincham": {
+      "centre": 65,
+      "oxford-road": 68,
+      "mediacity": 58,
+      "trafford-park": 54,
+      "airport": 35,
+      "stockport": 67
+    },
+    "hale": {
+      "centre": 66,
+      "oxford-road": 68,
+      "mediacity": 61,
+      "trafford-park": 57,
+      "airport": 31,
+      "stockport": 64
+    },
+    "urmston": {
+      "centre": 42,
+      "oxford-road": 45,
+      "mediacity": 31,
+      "trafford-park": 22,
+      "airport": 50,
+      "stockport": 56
+    },
+    "monton": {
+      "centre": 40,
+      "oxford-road": 51,
+      "mediacity": 22,
+      "trafford-park": 19,
+      "airport": 76,
+      "stockport": 82
+    },
+    "worsley": {
+      "centre": 50,
+      "oxford-road": 61,
+      "mediacity": 32,
+      "trafford-park": 29,
+      "airport": 82,
+      "stockport": 88
+    },
+    "prestwich": {
+      "centre": 39,
+      "oxford-road": 51,
+      "mediacity": 37,
+      "trafford-park": 46,
+      "airport": 98,
+      "stockport": 89
+    },
+    "whitefield": {
+      "centre": 49,
+      "oxford-road": 60,
+      "mediacity": 45,
+      "trafford-park": 54,
+      "airport": 106,
+      "stockport": 100
+    }
+  }
+}

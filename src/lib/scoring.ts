@@ -7,6 +7,7 @@ import {
   type CategoryId,
   type Weights,
 } from "./categories";
+import cycleTimes from "./cycle-times.json";
 
 export type Place = {
   lng: number;
@@ -69,11 +70,19 @@ export function distanceMetres(lat1: number, lng1: number, lat2: number, lng2: n
   return 2 * EARTH_RADIUS * Math.asin(Math.sqrt(a));
 }
 
-/** Straight-line distance stretched for real roads, at an easy 16 km/h. */
+const ROUTED: Record<string, Record<string, number>> = cycleTimes.minutes;
+
+/**
+ * Minutes by bike along real streets, from scripts/fetch-cycle-times.mjs. An
+ * area or destination added since that last ran falls back to straight-line
+ * distance stretched for real roads, at an easy 15 km/h.
+ */
 export function cycleMinutes(area: Area, destinationId: string) {
   const dest = DESTINATIONS.find((d) => d.id === destinationId) ?? DESTINATIONS[0];
+  const routed = ROUTED[area.id]?.[dest.id];
+  if (routed !== undefined) return routed;
   const km = distanceMetres(area.lat, area.lng, dest.lat, dest.lng) / 1000;
-  return Math.max(3, Math.round(((km * 1.3) / 16) * 60));
+  return Math.max(3, Math.round(((km * 1.4) / 15) * 60));
 }
 
 export function placesNear(area: Area, places: Place[], radius: number) {
