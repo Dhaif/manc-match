@@ -2,10 +2,11 @@
 
 import { Heart, X } from "lucide-react";
 
+import { areaCalm } from "@/components/area-sections";
 import { PersonBadge } from "@/components/person-badge";
-import { DESTINATIONS } from "@/lib/areas";
-import { CATEGORIES, type Weights } from "@/lib/categories";
+import { CATEGORIES, formatAmount, type Weights } from "@/lib/categories";
 import { hasWishes, matchColor, personLabel, type AreaResult, type Person } from "@/lib/scoring";
+import { personKey, type Shared } from "@/lib/shared";
 import { MAX_SHORTLIST } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
@@ -15,6 +16,7 @@ type Props = {
   /** The strongest wish anyone has for each category. */
   weights: Weights;
   people: Person[];
+  shared: Shared;
   onSelect: (id: string) => void;
   onRemove: (id: string) => void;
 };
@@ -24,6 +26,7 @@ export function ShortlistCompare({
   hasCriteria,
   weights,
   people,
+  shared,
   onSelect,
   onRemove,
 }: Props) {
@@ -102,39 +105,87 @@ export function ShortlistCompare({
               </Row>
             ),
         )}
-      <Row label="Rent (approx.)" cols={cols}>
+      <Row label={results.some((r) => r.rentIsYours) ? "Rent" : "Rent (approx.)"} cols={cols}>
         {results.map((r) => (
-          <Cell key={r.area.id} best={several && r.area.rent === best((x) => x.area.rent, true)}>
-            £{r.area.rent.toLocaleString("en-GB")}
+          <Cell key={r.area.id} best={several && r.rent === best((x) => x.rent, true)}>
+            £{r.rent.toLocaleString("en-GB")}
+            {r.rentIsYours && <span title="Your own figure">*</span>}
           </Cell>
         ))}
       </Row>
-      {people.map((person, i) => {
-        const destination = DESTINATIONS.find((d) => d.id === person.commuteTo) ?? DESTINATIONS[0];
-        return (
+      {people.flatMap((person, i) =>
+        person.pins.map((pin, j) => (
           <Row
-            key={i}
+            key={`${i}:${j}`}
             cols={cols}
             label={
               <>
                 {together && <PersonBadge person={person} index={i} />}
-                <span className="truncate" title={`Cycle time to ${destination.label}`}>
-                  {together ? "Cycle" : "Cycle time"}
+                <span className="truncate" title={`Cycle time to ${pin.label}`}>
+                  To {pin.label}
                 </span>
               </>
             }
           >
-            {results.map((r) => (
-              <Cell
-                key={r.area.id}
-                best={several && r.commuteMins[i] === best((x) => x.commuteMins[i], true)}
-              >
-                {r.commuteMins[i]} min
-              </Cell>
-            ))}
+            {results.map((r) => {
+              const trip = r.trips[i][j];
+              return (
+                <Cell
+                  key={r.area.id}
+                  best={several && trip.mins === best((x) => x.trips[i][j].mins, true)}
+                  bad={trip.over}
+                >
+                  {trip.mins} min
+                </Cell>
+              );
+            })}
           </Row>
-        );
-      })}
+        )),
+      )}
+      {people.map(
+        (person, i) =>
+          results.some((r) => shared.visits[personKey(i, r.area.id)]?.score) && (
+            <Row
+              key={`visit:${i}`}
+              cols={cols}
+              label={
+                <>
+                  {together && <PersonBadge person={person} index={i} />}
+                  <span className="truncate">After visiting</span>
+                </>
+              }
+            >
+              {results.map((r) => {
+                const score = shared.visits[personKey(i, r.area.id)]?.score ?? 0;
+                return (
+                  <Cell
+                    key={r.area.id}
+                    best={
+                      several &&
+                      score > 0 &&
+                      score === best((x) => shared.visits[personKey(i, x.area.id)]?.score ?? 0)
+                    }
+                  >
+                    {score > 0 ? `${score}★` : "–"}
+                  </Cell>
+                );
+              })}
+            </Row>
+          ),
+      )}
+      <Row label="Less crime than" cols={cols}>
+        {results.map((r) => {
+          const calm = areaCalm(r.area.id);
+          return (
+            <Cell
+              key={r.area.id}
+              best={several && calm !== null && calm === best((x) => areaCalm(x.area.id) ?? 0)}
+            >
+              {calm === null ? "–" : `${calm}%`}
+            </Cell>
+          );
+        })}
+      </Row>
       {rows.map((cat) => (
         <Row key={cat.id} label={cat.label} cols={cols} muted={weights[cat.id] === 0}>
           {results.map((r) => {
@@ -144,14 +195,15 @@ export function ShortlistCompare({
                 key={r.area.id}
                 best={several && count > 0 && count === best((x) => x.stats.counts[cat.id])}
               >
-                {count}
+                {formatAmount(cat.id, count)}
               </Cell>
             );
           })}
         </Row>
       ))}
       <p className="pt-2 text-xs text-muted-foreground">
-        The best value in each row is highlighted. Tap a name to jump to it on the map.
+        The best value in each row is highlighted. &ldquo;Less crime than&rdquo; is the share of
+        neighbourhoods in England with more recorded crime. Tap a name to jump to it on the map.
       </p>
     </div>
   );
@@ -179,12 +231,22 @@ function Row({
   );
 }
 
-function Cell({ best, children }: { best: boolean; children: React.ReactNode }) {
+function Cell({
+  best,
+  bad,
+  children,
+}: {
+  best: boolean;
+  /** Over one of the limits that rule an area out. */
+  bad?: boolean;
+  children: React.ReactNode;
+}) {
   return (
     <span
       className={cn(
         "rounded-md py-0.5 text-center tabular-nums",
         best && "bg-primary/10 font-semibold text-primary",
+        bad && "text-destructive",
       )}
     >
       {children}

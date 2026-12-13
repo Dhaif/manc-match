@@ -1,18 +1,12 @@
 "use client";
 
-import { Bike, PoundSterling, RotateCcw, User, Users } from "lucide-react";
+import { EyeOff, PoundSterling, RotateCcw, User, Users } from "lucide-react";
 
 import { PERSON_COLORS, PersonBadge } from "@/components/person-badge";
+import { PinsEditor } from "@/components/pins-editor";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
-import { COMMUTE_MAX, COMMUTE_MIN, DESTINATIONS, RENT_MAX, RENT_MIN } from "@/lib/areas";
+import { RENT_RANGE, type Beds } from "@/lib/areas";
 import {
   CATEGORIES,
   CATEGORY_IDS,
@@ -25,7 +19,15 @@ import {
   type Weight,
   type Weights,
 } from "@/lib/categories";
-import { hasWishes, personLabel, type Person, type Prefs } from "@/lib/scoring";
+import {
+  FAVOURITE_COUNTS_AS,
+  MAX_CUISINES,
+  hasWishes,
+  personLabel,
+  type Person,
+  type PinTimes,
+  type Prefs,
+} from "@/lib/scoring";
 import { MAX_NAME } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
@@ -33,16 +35,24 @@ type Props = {
   prefs: Prefs;
   /** Whose wishlist the sliders show, as an index into `prefs.people`. */
   editing: number;
+  /** The name of whoever sealed their wishlist for a blind round, or null outside one. */
+  blindWith: string | null;
+  /** Cuisines there are enough restaurants of to be worth picking. */
+  cuisines: { name: string; count: number }[];
+  times: PinTimes;
+  /** True while the map is waiting for a tap to place a pin. */
+  picking: boolean;
   onPerson: (index: number, patch: Partial<Person>) => void;
   onBudget: (budget: number | null) => void;
+  onBeds: (beds: Beds) => void;
   onEditing: (index: number) => void;
   onTogether: (on: boolean) => void;
+  onPick: (on: boolean) => void;
+  onReveal: () => void;
 };
 
 const first = (value: number | readonly number[]) =>
   typeof value === "number" ? value : value[0];
-
-const DESTINATION_ITEMS = DESTINATIONS.map((d) => ({ value: d.id, label: d.label }));
 
 function presetWeights(weights: Partial<Weights>): Weights {
   return { ...emptyWeights(), ...weights };
@@ -53,13 +63,33 @@ const MODES = [
   { together: true, label: "Two of us", icon: Users },
 ];
 
-export function WishlistPanel({ prefs, editing, onPerson, onBudget, onEditing, onTogether }: Props) {
-  const { people, budget } = prefs;
+const BEDS: { beds: Beds; label: string }[] = [
+  { beds: 1, label: "One-bed" },
+  { beds: 2, label: "Two-bed" },
+];
+
+export function WishlistPanel({
+  prefs,
+  editing,
+  blindWith,
+  cuisines,
+  times,
+  picking,
+  onPerson,
+  onBudget,
+  onBeds,
+  onEditing,
+  onTogether,
+  onPick,
+  onReveal,
+}: Props) {
+  const { people, budget, beds } = prefs;
+  const range = RENT_RANGE[beds];
   const together = people.length > 1;
   const index = Math.min(editing, people.length - 1);
   const person = people[index];
   const other = together ? people[1 - index] : null;
-  const { weights, commuteMax, commuteTo } = person;
+  const { weights } = person;
   const name = personLabel(person, index);
 
   const activePreset = PRESETS.find((p) => {
@@ -70,34 +100,70 @@ export function WishlistPanel({ prefs, editing, onPerson, onBudget, onEditing, o
 
   const setWeights = (next: Weights) => onPerson(index, { weights: next });
   const setWeight = (id: CategoryId, value: Weight) => setWeights({ ...weights, [id]: value });
+  const toggleCuisine = (cuisine: string) =>
+    onPerson(index, {
+      cuisines: person.cuisines.includes(cuisine)
+        ? person.cuisines.filter((c) => c !== cuisine)
+        : [...person.cuisines, cuisine].slice(0, MAX_CUISINES),
+    });
 
   return (
     <div className="space-y-7">
       <section className="space-y-3">
-        <div
-          className="grid grid-cols-2 gap-1 rounded-full bg-muted p-1"
-          role="group"
-          aria-label="Who is choosing"
-        >
-          {MODES.map((mode) => {
-            const Icon = mode.icon;
-            const active = mode.together === together;
-            return (
-              <button
-                key={mode.label}
-                type="button"
-                aria-pressed={active}
-                onClick={() => onTogether(mode.together)}
-                className={cn(
-                  "flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
-                  active ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                <Icon className="size-4" /> {mode.label}
-              </button>
-            );
-          })}
-        </div>
+        {blindWith !== null ? (
+          <div className="space-y-2.5 rounded-xl border border-primary/40 bg-primary/5 p-3">
+            <p className="flex items-center gap-2 text-sm font-semibold">
+              <EyeOff className="size-4 text-primary" /> Blind round with {blindWith}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              {blindWith} has filled in a wishlist and sealed it. Fill in yours without seeing
+              theirs. The map follows you alone until you reveal.
+            </p>
+            <label className="flex items-center gap-2 text-sm">
+              <span className="shrink-0 text-muted-foreground">Your name</span>
+              <input
+                value={person.name}
+                maxLength={MAX_NAME}
+                placeholder="So the scores can be told apart"
+                onChange={(event) => onPerson(index, { name: event.target.value })}
+                className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              />
+            </label>
+            <Button className="w-full" disabled={!anyActive} onClick={onReveal}>
+              Reveal both wishlists
+            </Button>
+            {!anyActive && (
+              <p className="text-xs text-muted-foreground">
+                Pick at least one thing you care about first.
+              </p>
+            )}
+          </div>
+        ) : (
+          <div
+            className="grid grid-cols-2 gap-1 rounded-full bg-muted p-1"
+            role="group"
+            aria-label="Who is choosing"
+          >
+            {MODES.map((mode) => {
+              const Icon = mode.icon;
+              const active = mode.together === together;
+              return (
+                <button
+                  key={mode.label}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onTogether(mode.together)}
+                  className={cn(
+                    "flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+                    active ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <Icon className="size-4" /> {mode.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {together && (
           <div className="space-y-2.5 rounded-xl border bg-card p-3">
@@ -256,6 +322,47 @@ export function WishlistPanel({ prefs, editing, onPerson, onBudget, onEditing, o
         </p>
       </section>
 
+      {cuisines.length > 0 && (
+        <section className="space-y-2.5">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+              {together ? `${name}'s favourite food` : "Favourite food"}
+            </h2>
+            <span className="text-xs text-muted-foreground">
+              {person.cuisines.length ? `${person.cuisines.length} of ${MAX_CUISINES}` : "Optional"}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {cuisines.map((cuisine) => {
+              const picked = person.cuisines.includes(cuisine.name);
+              return (
+                <button
+                  key={cuisine.name}
+                  type="button"
+                  aria-pressed={picked}
+                  disabled={!picked && person.cuisines.length >= MAX_CUISINES}
+                  onClick={() => toggleCuisine(cuisine.name)}
+                  className={cn(
+                    "rounded-full border px-2.5 py-1 text-xs font-medium transition focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-40",
+                    picked
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "bg-card hover:border-primary/50",
+                  )}
+                >
+                  {cuisine.name}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {weights.restaurant > 0
+              ? `A restaurant of a favourite kind counts as ${FAVOURITE_COUNTS_AS} when areas are scored.`
+              : `Turn on "Highly rated restaurants" above and a restaurant of a favourite kind will count as ${FAVOURITE_COUNTS_AS}.`}{" "}
+            Lunch on a planned Saturday goes to one too.
+          </p>
+        </section>
+      )}
+
       <section className="space-y-4">
         <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
           Deal-breakers
@@ -264,76 +371,62 @@ export function WishlistPanel({ prefs, editing, onPerson, onBudget, onEditing, o
         <div className="space-y-2 rounded-xl border bg-card p-3">
           <div className="flex items-center justify-between gap-2 text-sm">
             <span id="label-rent" className="flex items-center gap-2 font-medium">
-              <PoundSterling className="size-4 text-muted-foreground" /> Rent for a one-bed
+              <PoundSterling className="size-4 text-muted-foreground" /> Rent
             </span>
             <span className={budget === null ? "text-muted-foreground" : "font-semibold"}>
               {budget === null ? "Any" : `Up to £${budget.toLocaleString("en-GB")}`}
             </span>
           </div>
+          <div className="grid grid-cols-2 gap-1 rounded-full bg-muted p-1" role="group" aria-label="Size of flat">
+            {BEDS.map((option) => (
+              <button
+                key={option.beds}
+                type="button"
+                aria-pressed={option.beds === beds}
+                onClick={() => onBeds(option.beds)}
+                className={cn(
+                  "rounded-full px-3 py-1 text-sm font-medium transition focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+                  option.beds === beds ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
           <Slider
             aria-labelledby="label-rent"
-            min={RENT_MIN}
-            max={RENT_MAX}
+            min={range.min}
+            max={range.max}
             step={50}
-            value={[budget ?? RENT_MAX]}
+            value={[budget ?? range.max]}
             onValueChange={(v) => {
               const next = first(v);
-              onBudget(next >= RENT_MAX ? null : next);
+              onBudget(next >= range.max ? null : next);
             }}
           />
           <p className="text-xs text-muted-foreground">
             {together && "One rent for you both. "}
-            Rents are rough estimates for comparing areas. Check live listings before you fall in
-            love.
+            {beds === 2
+              ? "Two-bed rents are the one-bed estimates scaled by each council's official figures."
+              : "Rents are rough estimates for comparing areas."}{" "}
+            Open an area to see live listings or put in a figure you have seen.
           </p>
         </div>
 
-        <div className="space-y-2 rounded-xl border bg-card p-3">
-          <div className="flex items-center justify-between gap-2 text-sm">
-            <span id="label-commute" className="flex items-center gap-2 font-medium">
-              {together ? (
-                <PersonBadge person={person} index={index} />
-              ) : (
-                <Bike className="size-4 text-muted-foreground" />
-              )}
-              {together ? `${name}'s cycle time` : "Cycle time"}
-            </span>
-            <span className={commuteMax === null ? "text-muted-foreground" : "font-semibold"}>
-              {commuteMax === null ? "Any" : `Up to ${commuteMax} min`}
-            </span>
-          </div>
-          <Select
-            items={DESTINATION_ITEMS}
-            value={commuteTo}
-            onValueChange={(value) => value && onPerson(index, { commuteTo: String(value) })}
-          >
-            <SelectTrigger className="w-full" aria-label="Where you travel to most">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {DESTINATION_ITEMS.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Slider
-            aria-labelledby="label-commute"
-            min={COMMUTE_MIN}
-            max={COMMUTE_MAX}
-            step={5}
-            value={[commuteMax ?? COMMUTE_MAX]}
-            onValueChange={(v) => {
-              const next = first(v);
-              onPerson(index, { commuteMax: next >= COMMUTE_MAX ? null : next });
-            }}
-          />
+        <PinsEditor
+          pins={person.pins}
+          index={index}
+          title={together ? `Where ${name} cycles to` : "Where you cycle to"}
+          times={times}
+          picking={picking}
+          onChange={(pins) => onPerson(index, { pins })}
+          onPick={onPick}
+        />
+        {other && (
           <p className="text-xs text-muted-foreground">
-            Routed along real streets and cycle paths at an easy pace, centre to centre.
-            {other && ` ${personLabel(other, 1 - index)} sets their own on their wishlist.`}
+            {personLabel(other, 1 - index)} keeps their own list of places on their wishlist.
           </p>
-        </div>
+        )}
       </section>
     </div>
   );

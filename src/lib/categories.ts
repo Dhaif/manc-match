@@ -38,6 +38,8 @@ export type Category = {
   icon: LucideIcon;
   /** How far from the area centre a place still counts, in metres. */
   radius: number;
+  /** Set when the category is measured in something other than a count of places. */
+  unit?: string;
 };
 
 const WALK = 800;
@@ -58,7 +60,7 @@ export const CATEGORIES: Category[] = [
   { id: "restaurant", label: "Highly rated restaurants", singular: "highly rated restaurant", plural: "highly rated restaurants", color: "#e11d48", icon: UtensilsCrossed, radius: WALK },
   { id: "pub", label: "Pubs & bars", singular: "pub or bar", plural: "pubs & bars", color: "#7c3aed", icon: Wine, radius: WALK },
   { id: "gym", label: "Gyms & fitness", singular: "gym", plural: "gyms", color: "#0891b2", icon: Dumbbell, radius: WALK },
-  { id: "park", label: "Parks & green", singular: "park", plural: "parks", color: "#16a34a", icon: Trees, radius: 1200 },
+  { id: "park", label: "Parks & green", singular: "park", plural: "parks", color: "#16a34a", icon: Trees, radius: 1200, unit: "ha" },
   { id: "transit", label: "Tram & train", singular: "stop", plural: "tram & train stops", color: "#ca8a04", icon: TrainFront, radius: WALK },
   { id: "books", label: "Bookshops", singular: "bookshop", plural: "bookshops", color: "#be185d", icon: BookOpen, radius: WALK },
   { id: "grocery", label: "Supermarkets", singular: "supermarket", plural: "supermarkets", color: "#2563eb", icon: ShoppingBasket, radius: WALK },
@@ -69,6 +71,12 @@ export const CATEGORIES: Category[] = [
 export const CATEGORY_BY_ID = Object.fromEntries(
   CATEGORIES.map((c) => [c.id, c]),
 ) as Record<CategoryId, Category>;
+
+/** "12" for most categories, "38 ha" for green space. */
+export function formatAmount(id: CategoryId, amount: number) {
+  const unit = CATEGORY_BY_ID[id].unit;
+  return unit ? `${amount} ${unit}` : String(amount);
+}
 
 export type Weight = 0 | 1 | 2 | 3;
 

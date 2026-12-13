@@ -1,13 +1,13 @@
 "use client";
 
-import { Bike, ExternalLink, Heart, PoundSterling, X } from "lucide-react";
+import { Bike, ExternalLink, Heart, X } from "lucide-react";
 import { useMemo } from "react";
 
+import { AroundHere, RentLine, SaturdayPlan, VisitLog, WhyNot } from "@/components/area-sections";
 import { PERSON_COLORS, PersonBadge } from "@/components/person-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { DESTINATIONS } from "@/lib/areas";
-import { CATEGORIES, type Weights } from "@/lib/categories";
+import { CATEGORIES, formatAmount, type Weights } from "@/lib/categories";
 import {
   byRating,
   formatPlace,
@@ -17,9 +17,12 @@ import {
   placesNear,
   verdict,
   type AreaResult,
-  type Person,
-  type PlacesData,
+  type Data,
+  type Extras,
+  type Prefs,
+  type Scale,
 } from "@/lib/scoring";
+import type { Op, Shared } from "@/lib/shared";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -28,8 +31,14 @@ type Props = {
   hasCriteria: boolean;
   /** The strongest wish anyone has for each category. */
   weights: Weights;
-  people: Person[];
-  data: PlacesData;
+  prefs: Prefs;
+  data: Data;
+  scale: Scale;
+  extras: Extras;
+  shared: Shared;
+  /** True when a shared space is on. */
+  synced: boolean;
+  onSend: (op: Op) => void;
   shortlisted: boolean;
   onToggleShortlist: () => void;
   onClose: () => void;
@@ -41,14 +50,21 @@ export function AreaCard({
   total,
   hasCriteria,
   weights,
-  people,
+  prefs,
   data,
+  scale,
+  extras,
+  shared,
+  synced,
+  onSend,
   shortlisted,
   onToggleShortlist,
   onClose,
   className,
 }: Props) {
-  const { area, stats, match, matches, rank, excluded, commuteMins } = result;
+  const { area, stats, strength, match, matches, rank, excluded, trips } = result;
+  const { people, beds, budget } = prefs;
+  const cuisineCount = Object.keys(stats.byCuisine).length;
   const together = people.length > 1;
   const summary = verdict(matches, people);
 
@@ -63,7 +79,7 @@ export function AreaCard({
     return wanted
       .map((cat) => ({
         cat,
-        names: byRating(placesNear(area, data.categories[cat.id] ?? [], cat.radius))
+        names: byRating(placesNear(area, data.places.categories[cat.id] ?? [], cat.radius))
           .slice(0, 4)
           .map((place) => formatPlace(place)),
       }))
@@ -139,42 +155,40 @@ export function AreaCard({
           </dl>
         )}
         <p className="text-sm text-muted-foreground">{area.tagline}</p>
-        <dl className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-          <div className="flex items-center gap-1.5">
-            <PoundSterling className="size-3.5 text-muted-foreground" />
-            <dt className="sr-only">Typical one-bed rent</dt>
-            <dd>
-              about £{area.rent.toLocaleString("en-GB")}
-              <span className="text-muted-foreground"> /month</span>
-            </dd>
-          </div>
-          {people.map((person, i) => {
-            const destination =
-              DESTINATIONS.find((d) => d.id === person.commuteTo) ?? DESTINATIONS[0];
-            return (
-              <div key={i} className="flex items-center gap-1.5">
-                {together ? (
-                  <PersonBadge person={person} index={i} />
-                ) : (
-                  <Bike className="size-3.5 text-muted-foreground" />
-                )}
-                <dt className="sr-only">
-                  {together ? `${personLabel(person, i)}'s cycle time` : "Cycle time"}
-                </dt>
-                <dd>
-                  about {commuteMins[i]} min
-                  <span className="text-muted-foreground">
-                    {" "}
-                    {together && "by bike "}to {destination.label.split(" (")[0]}
+        <RentLine key={`${area.id}:${beds}`} result={result} beds={beds} budget={budget} onSend={onSend} />
+        {trips.some((list) => list.length > 0) && (
+          <ul className="flex flex-wrap gap-x-3 gap-y-1 text-sm" aria-label="Cycle times">
+            {trips.flatMap((list, i) =>
+              list.map((trip) => (
+                <li
+                  key={`${i}:${trip.pin.label}:${trip.pin.lat}`}
+                  className={cn("flex items-center gap-1.5", trip.over && "text-destructive")}
+                >
+                  {together ? (
+                    <PersonBadge person={people[i]} index={i} />
+                  ) : (
+                    <Bike className="size-3.5 text-muted-foreground" />
+                  )}
+                  <span>
+                    <span className="sr-only">
+                      {together ? `${personLabel(people[i], i)} by bike: ` : "By bike: "}
+                    </span>
+                    {trip.mins} min
+                    <span className={trip.over ? undefined : "text-muted-foreground"}>
+                      {" "}
+                      to {trip.pin.label}
+                      {trip.over && ` (limit ${trip.pin.max})`}
+                    </span>
                   </span>
-                </dd>
-              </div>
-            );
-          })}
-        </dl>
+                </li>
+              )),
+            )}
+          </ul>
+        )}
       </header>
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto border-t px-4 py-3">
+        {hasCriteria && <WhyNot result={result} scale={scale} prefs={prefs} extras={extras} />}
         <ul className="space-y-2">
           {rows.map((cat) => {
             const Icon = cat.icon;
@@ -205,20 +219,23 @@ export function AreaCard({
                   <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted">
                     <div
                       className="h-full rounded-full transition-all duration-500"
-                      style={{ width: `${stats.strength[cat.id] * 100}%`, background: cat.color }}
+                      style={{ width: `${strength[cat.id] * 100}%`, background: cat.color }}
                     />
                   </div>
                 </div>
-                <span className="w-8 text-right font-semibold tabular-nums">{count}</span>
+                <span className="min-w-8 text-right font-semibold tabular-nums">
+                  {formatAmount(cat.id, count)}
+                </span>
               </li>
             );
           })}
         </ul>
         <p className="text-xs text-muted-foreground">
-          Counts are places within a 10-minute walk of the centre (15 for parks) with at least{" "}
-          {data.minReviews} Google reviews. Highly rated restaurants have {data.highlyRatedMin}+
-          stars from at least {data.highlyRatedMinReviews} reviews
-          {stats.cuisines > 1 ? ` and cover ${stats.cuisines} cuisines` : ""}.
+          Counts are places within a 10-minute walk of the centre with at least{" "}
+          {data.places.minReviews} Google reviews. Green space is hectares of park and woodland
+          within a 15-minute walk. Highly rated restaurants have {data.places.highlyRatedMin}+ stars
+          from at least {data.places.highlyRatedMinReviews} reviews
+          {cuisineCount > 1 ? ` and cover ${cuisineCount} cuisines` : ""}.
         </p>
 
         {picks.length > 0 && (
@@ -236,6 +253,18 @@ export function AreaCard({
             ))}
           </div>
         )}
+
+        <div className="space-y-2">
+          <AroundHere area={area} stats={stats} data={data} />
+          <SaturdayPlan area={area} stats={stats} data={data} people={people} />
+          <VisitLog
+            area={area}
+            people={people}
+            shared={shared}
+            synced={synced}
+            onSend={onSend}
+          />
+        </div>
       </div>
 
       <footer className="flex gap-2 border-t p-3">

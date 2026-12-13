@@ -1,10 +1,11 @@
 "use client";
 
-import { Heart } from "lucide-react";
+import { Heart, Star } from "lucide-react";
 
 import { PERSON_COLORS, PersonBadge } from "@/components/person-badge";
 import { AREAS } from "@/lib/areas";
 import { hasWishes, matchColor, personLabel, type AreaResult, type Person } from "@/lib/scoring";
+import { personKey, type Shared } from "@/lib/shared";
 import { cn } from "@/lib/utils";
 
 const ROW = 60;
@@ -15,6 +16,7 @@ type Props = {
   people: Person[];
   selectedId: string | null;
   shortlist: string[];
+  shared: Shared;
   onSelect: (id: string) => void;
 };
 
@@ -24,8 +26,16 @@ export function RankingList({
   people,
   selectedId,
   shortlist,
+  shared,
   onSelect,
 }: Props) {
+  /** The average of the scores given after a visit, or null when nobody has scored it. */
+  const visitScore = (areaId: string) => {
+    const scores = people
+      .map((_, i) => shared.visits[personKey(i, areaId)]?.score ?? 0)
+      .filter((score) => score > 0);
+    return scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null;
+  };
   const byId = Object.fromEntries(results.map((r) => [r.area.id, r]));
   const inPlay = results.filter((r) => !r.excluded).length;
   // One bar each, but only once both people have said what they want.
@@ -37,7 +47,7 @@ export function RankingList({
         {!hasCriteria
           ? "Pick at least one thing you care about and the ranking will sort itself."
           : inPlay === 0
-            ? "Nothing survives those deal-breakers. Loosen the rent or cycle time a little."
+            ? "Nothing survives those deal-breakers. Open an area to see what rules it out."
             : `${inPlay} of ${results.length} areas still in the running.`}
       </p>
       {split && (
@@ -57,6 +67,7 @@ export function RankingList({
         {AREAS.map((area) => {
           const r = byId[area.id];
           const selected = selectedId === area.id;
+          const visited = visitScore(area.id);
           return (
             <li
               key={area.id}
@@ -93,6 +104,16 @@ export function RankingList({
                     {area.name}
                     {shortlist.includes(area.id) && (
                       <Heart className="size-3 shrink-0 fill-primary text-primary" />
+                    )}
+                    {visited !== null && (
+                      <span
+                        className="flex shrink-0 items-center gap-0.5 text-xs font-normal text-muted-foreground tabular-nums"
+                        title="Your score after visiting"
+                      >
+                        <Star className="size-3 fill-amber-400 text-amber-500" />
+                        {Number.isInteger(visited) ? visited : visited.toFixed(1)}
+                        <span className="sr-only"> out of 5 after visiting</span>
+                      </span>
                     )}
                   </span>
                   {r.excluded ? (

@@ -254,3 +254,63 @@
 [data-far="true"] .area-marker[data-podium="true"]:not([data-selected="true"]) > span {
   padding-right: 0.45rem;
 }
+
+/*
+ * A place someone cycles to, or a flat being checked: a pin standing on the
+ * spot, with its name above. The head sits clear of the spot so it does not
+ * cover the score of an area centred there.
+ */
+.point-marker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  font-family: var(--font-sans);
+  /* Above every score pill, so a pin is never hidden behind one. */
+  z-index: 500;
+}
+.point-marker::after {
+  content: "";
+  width: 2px;
+  height: 0.7rem;
+  background: var(--point);
+}
+.point-marker i {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 9999px;
+  border: 2px solid white;
+  background: var(--point);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+}
+.point-marker span {
+  max-width: 9rem;
+  margin-bottom: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 0.4rem;
+  background: var(--point);
+  padding: 0.05rem 0.4rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: white;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+}
+.point-marker-flat i {
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 0.25rem;
+}
+.point-marker-flat span {
+  font-size: 0.75rem;
+}
+[data-picking="true"] .maplibregl-canvas,
+[data-picking="true"] .area-marker {
+  cursor: crosshair;
+}
+/* Zoomed out, a pin is just its dot, so it does not sit on top of the scores. */
+[data-far="true"] .point-marker-pin span {
+  display: none;
+}

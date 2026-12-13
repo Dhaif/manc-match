@@ -3,11 +3,12 @@
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { MapPinOff } from "lucide-react";
+import { MapPinOff, MousePointerClick } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { AREAS, type Area } from "@/lib/areas";
 import { CATEGORIES, CATEGORY_BY_ID, type CategoryId } from "@/lib/categories";
+import type { greenFeatures } from "@/lib/geo";
 import { formatRating, matchColor, type AreaResult, type PlacesData } from "@/lib/scoring";
 
 const STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
@@ -24,13 +25,24 @@ const NAME_ZOOM = 11.8;
 /** Clear space kept between two score pills, in pixels. */
 const PILL_GAP = 3;
 
+/** Somewhere a person cycles to, or a flat being checked. */
+export type MapPoint = { key: string; label: string; lat: number; lng: number; color: string };
+
 type Props = {
   results: AreaResult[];
   hasCriteria: boolean;
   data: PlacesData | null;
+  /** Park outlines, drawn while green space is on someone's wishlist. */
+  green: ReturnType<typeof greenFeatures> | null;
   activeCategories: CategoryId[];
   selectedId: string | null;
+  pins: MapPoint[];
+  flat: MapPoint | null;
+  /** True while the next tap on the map places a pin. */
+  picking: boolean;
   onSelect: (id: string | null) => void;
+  onPick: (lat: number, lng: number) => void;
+  onCancelPick: () => void;
 };
 
 type FeatureCollection = {
@@ -76,6 +88,8 @@ function placeFeatures(data: PlacesData | null, active: CategoryId[]) {
   const features: FeatureCollection["features"] = [];
   if (data) {
     for (const id of active) {
+      // Green space is drawn as the parks themselves, not as dots.
+      if (id === "park") continue;
       const cat = CATEGORY_BY_ID[id];
       for (const place of data.categories[id] ?? []) {
         features.push({
@@ -121,11 +135,38 @@ function markerLabel(r: AreaResult, hasCriteria: boolean, selected: boolean) {
   return { el, podium };
 }
 
-export function MapView({ results, hasCriteria, data, activeCategories, selectedId, onSelect }: Props) {
+function pointMarker(point: MapPoint, kind: "pin" | "flat") {
+  const el = document.createElement("div");
+  el.className = `point-marker point-marker-${kind}`;
+  el.style.setProperty("--point", point.color);
+  const dot = document.createElement("i");
+  const label = document.createElement("span");
+  label.textContent = point.label;
+  el.append(label, dot);
+  return el;
+}
+
+export function MapView({
+  results,
+  hasCriteria,
+  data,
+  green,
+  activeCategories,
+  selectedId,
+  pins,
+  flat,
+  picking,
+  onSelect,
+  onPick,
+  onCancelPick,
+}: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const markersRef = useRef<Record<string, HTMLButtonElement>>({});
   const onSelectRef = useRef(onSelect);
+  const onPickRef = useRef(onPick);
+  const pickingRef = useRef(picking);
+  const pointMarkersRef = useRef<maplibregl.Marker[]>([]);
   /** True while the whole-city view is showing and nobody has moved it. */
   const overviewRef = useRef(true);
   const declutterRef = useRef<() => void>(() => {});
@@ -134,7 +175,9 @@ export function MapView({ results, hasCriteria, data, activeCategories, selected
 
   useEffect(() => {
     onSelectRef.current = onSelect;
-  }, [onSelect]);
+    onPickRef.current = onPick;
+    pickingRef.current = picking;
+  }, [onSelect, onPick, picking]);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -192,9 +235,17 @@ export function MapView({ results, hasCriteria, data, activeCategories, selected
     map.on("load", () => {
       loaded = true;
       const empty = { type: "FeatureCollection", features: [] } as never;
+      map.addSource("green", { type: "geojson", data: empty });
       map.addSource("areas", { type: "geojson", data: empty });
       map.addSource("places", { type: "geojson", data: empty });
 
+      map.addLayer({
+        id: "green-fill",
+        type: "fill",
+        source: "green",
+        layout: { visibility: "none" },
+        paint: { "fill-color": "#16a34a", "fill-opacity": 0.32 },
+      });
       map.addLayer({
         id: "areas-fill",
         type: "fill",
@@ -234,6 +285,13 @@ export function MapView({ results, hasCriteria, data, activeCategories, selected
         el.className = "area-marker";
         el.addEventListener("click", (event) => {
           event.stopPropagation();
+          if (pickingRef.current) {
+            // While placing a pin, a tap on a pill counts as a tap on the map under it.
+            const box = map.getContainer().getBoundingClientRect();
+            const spot = map.unproject([event.clientX - box.left, event.clientY - box.top]);
+            onPickRef.current(spot.lat, spot.lng);
+            return;
+          }
           onSelectRef.current(area.id);
         });
         markersRef.current[area.id] = el;
@@ -243,6 +301,10 @@ export function MapView({ results, hasCriteria, data, activeCategories, selected
       }
 
       map.on("click", (event) => {
+        if (pickingRef.current) {
+          onPickRef.current(event.lngLat.lat, event.lngLat.lng);
+          return;
+        }
         const dots = map.queryRenderedFeatures(event.point, { layers: ["places-dots"] });
         if (dots.length) {
           const { name, kind, ratingLabel } = dots[0].properties as {
@@ -342,6 +404,42 @@ export function MapView({ results, hasCriteria, data, activeCategories, selected
     );
   }, [ready, data, activeCategories]);
 
+  const showGreen = activeCategories.includes("park");
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || !green) return;
+    (map.getSource("green") as GeoJSONSource).setData(green as never);
+  }, [ready, green]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    map.setLayoutProperty("green-fill", "visibility", showGreen ? "visible" : "none");
+  }, [ready, showGreen]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    for (const marker of pointMarkersRef.current) marker.remove();
+    pointMarkersRef.current = [
+      ...pins.map((pin) => ({ point: pin, kind: "pin" as const })),
+      ...(flat ? [{ point: flat, kind: "flat" as const }] : []),
+    ].map(({ point, kind }) =>
+      new maplibregl.Marker({ element: pointMarker(point, kind), anchor: "bottom" })
+        .setLngLat([point.lng, point.lat])
+        .addTo(map),
+    );
+  }, [ready, pins, flat]);
+
+  const flatKey = flat?.key;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || !flat) return;
+    overviewRef.current = false;
+    map.flyTo({ center: [flat.lng, flat.lat], zoom: Math.max(map.getZoom(), 13.6), duration: 1100 });
+    // Only a different flat moves the map, not a re-render with the same one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, flatKey]);
+
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) return;
@@ -354,7 +452,7 @@ export function MapView({ results, hasCriteria, data, activeCategories, selected
   }, [ready, selectedId]);
 
   return (
-    <div className="relative isolate size-full bg-[#f3efe8]">
+    <div className="relative isolate size-full bg-[#f3efe8]" data-picking={picking}>
       {/* MapLibre forces position: relative on its container, so the sizing lives on a wrapper. */}
       <div className="absolute inset-0">
         <div ref={containerRef} className="size-full" />
@@ -392,6 +490,21 @@ export function MapView({ results, hasCriteria, data, activeCategories, selected
             Whole city
           </button>
 
+          {picking && (
+            <div className="absolute inset-x-3 bottom-3 z-10 mx-auto flex max-w-sm items-center justify-between gap-2 rounded-full border bg-background/95 py-1.5 pr-1.5 pl-3 text-sm shadow-md backdrop-blur">
+              <span className="flex items-center gap-2">
+                <MousePointerClick className="size-4 text-primary" /> Tap where you go
+              </span>
+              <button
+                type="button"
+                onClick={onCancelPick}
+                className="rounded-full px-2.5 py-1 text-xs font-medium hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+
           {activeCategories.length > 0 && (
             <ul className="pointer-events-none absolute top-12 left-3 hidden max-w-44 flex-wrap gap-x-3 gap-y-1 rounded-xl border bg-background/90 px-3 py-2 text-[11px] shadow-sm backdrop-blur sm:flex">
               {CATEGORIES.filter((c) => activeCategories.includes(c.id)).map((c) => (
@@ -400,7 +513,11 @@ export function MapView({ results, hasCriteria, data, activeCategories, selected
                   {c.label}
                 </li>
               ))}
-              <li className="w-full text-muted-foreground">Zoom in to see each spot</li>
+              <li className="w-full text-muted-foreground">
+                {activeCategories.length === 1 && showGreen
+                  ? "Parks and woods are shaded"
+                  : "Zoom in to see each spot"}
+              </li>
             </ul>
           )}
         </>
