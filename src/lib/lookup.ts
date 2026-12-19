@@ -59,7 +59,11 @@ export async function findPlace(text: string, signal?: AbortSignal): Promise<Fou
   });
   let response: Response;
   try {
-    response = await fetch(`https://nominatim.openstreetmap.org/search?${params}`, { signal });
+    response = await fetch(`https://nominatim.openstreetmap.org/search?${params}`, {
+      signal,
+      // Nominatim asks callers to identify themselves. A browser ignores this header and sends its own.
+      headers: { "User-Agent": "MancMatch/1.0 (https://manc-match.vercel.app)" },
+    });
   } catch {
     throw new Error("Could not reach the place search. Check your connection and try again.");
   }

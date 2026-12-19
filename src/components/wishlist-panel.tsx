@@ -2,6 +2,7 @@
 
 import { EyeOff, PoundSterling, RotateCcw, User, Users } from "lucide-react";
 
+import { AskBox } from "@/components/ask-box";
 import { PERSON_COLORS, PersonBadge } from "@/components/person-badge";
 import { PinsEditor } from "@/components/pins-editor";
 import { Button } from "@/components/ui/button";
@@ -109,6 +110,13 @@ export function WishlistPanel({
 
   return (
     <div className="space-y-7">
+      <AskBox
+        person={person}
+        beds={beds}
+        onPerson={(patch) => onPerson(index, patch)}
+        onBudget={onBudget}
+        onBeds={onBeds}
+      />
       <section className="space-y-3">
         {blindWith !== null ? (
           <div className="space-y-2.5 rounded-xl border border-primary/40 bg-primary/5 p-3">

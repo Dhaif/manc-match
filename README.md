@@ -5,6 +5,7 @@ A playful neighbourhood matchmaker for Manchester. Slide what you care about (ba
 ## What it does
 
 - **Wishlist sliders**: 11 categories, each from "Don't mind" to "Must have". One-tap vibe presets set a starting mix.
+- **Describe the area**: type a sentence such as "quiet, good bakeries, 25 minutes from MediaCity, under £1,100" and the sliders, cycle pins, cuisines and rent limit set themselves. The model only fills in the wishlist; the scores are still worked out the same way.
 - **Two of us**: a second person gets their own sliders, name, favourite cuisines and places to cycle to. The map then ranks areas by a joint score, and the area card, ranking and shortlist show each person's own match beside it.
 - **Live map**: each area glows warmer as its match improves, the top three get a numbered pill, and every matching place appears as a dot when you zoom in. Where pills would overlap, the weaker match shrinks to a dot. The whole-city view re-fits when the window changes size, until you move the map yourself.
 - **Your own places**: each person can add up to four places to cycle to (an office, a climbing wall, a parent's house) by postcode, by name or by tapping the map, each with an optional time limit. Times are routed along real streets.
@@ -41,7 +42,7 @@ Other scripts:
 
 ## Deploy to Vercel
 
-The app deploys with the defaults. The only environment variables it reads are the two for the shared space, below. Refreshing the snapshot needs `GOOGLE_MAPS_API_KEY` in the environment of the machine that runs `npm run data`.
+The app deploys with the defaults. The shared space reads the two variables below. Asking in plain English uses Vercel AI Gateway: on a deployment the project's own token is enough, and locally it needs `AI_GATEWAY_API_KEY` in `.env.local`. The manc-match project is capped at $3 a month of gateway spend. Refreshing the snapshot needs `GOOGLE_MAPS_API_KEY` in the environment of the machine that runs `npm run data`.
 
 - **From Git**: push this repository to GitHub, GitLab or Bitbucket, then import it at [vercel.com/new](https://vercel.com/new).
 - **From your machine**: run `npx vercel` in the project folder, then `npx vercel --prod`.
@@ -110,6 +111,7 @@ The rules use only what the snapshot stores, so `node scripts/fetch-places.mjs -
 - `src/lib/lookup.ts`, `hooks.ts`: postcode, place and route lookups, and the hooks that cache them
 - `src/lib/cycle-times.json`: routed cycle times, written by `scripts/fetch-cycle-times.mjs`
 - `src/lib/safety.json`, `public/data/green.json`, `public/data/roads.json`: written by `scripts/fetch-context.mjs`
+- `src/lib/ask.ts`, `src/app/api/ask/`: turning a sentence into wishlist settings
 - `src/lib/url-state.ts`: reading and writing the shareable URL
 - `src/lib/shared.ts`, `shared-store.ts`: visits, swipes and rents, and keeping them in step with the server
 - `src/lib/server/`, `src/app/api/room/`: the shared space's Redis store and routes
