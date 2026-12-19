@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptyWeights } from "../categories";
-import { applyPlan, pinFrom, planAsk, presetFor, readAsk, type AskDraft } from "../ask";
+import { applyPlan, describePlan, pinFrom, planAsk, presetFor, readAsk, type AskDraft } from "../ask";
 import { presetPin } from "../scoring";
 import { newPerson } from "../url-state";
 
@@ -41,6 +41,7 @@ describe("reading a sentence's answer", () => {
     expect(plan.weights?.bakery).toBe(3);
     expect(plan.weights?.park).toBe(2);
     expect(plan.weights?.gym).toBe(0);
+    expect(describePlan(plan, null)).toBe("Set bakeries must have, parks & green important.");
   });
 
   it("changes only the sliders the sentence mentions", () => {

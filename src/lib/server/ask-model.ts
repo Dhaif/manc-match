@@ -38,7 +38,7 @@ export async function askModel(text: string, weights: Weights, beds: 1 | 2): Pro
       model: ASK_MODEL,
       output: Output.object({ schema: askSchema }),
       system: askPrompt(CUISINES),
-      prompt: text,
+      prompt: `Current sliders: ${JSON.stringify(weights)}\nSentence: ${text}`,
       maxOutputTokens: 500,
       temperature: 0.2,
     });

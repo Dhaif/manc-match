@@ -1,4 +1,4 @@
-import { pinFrom, pinFromPreset, readAsk, type AskPin } from "@/lib/ask";
+import { describePlan, pinFrom, pinFromPreset, readAsk, type AskPin } from "@/lib/ask";
 import { findPlace } from "@/lib/lookup";
 import { json } from "@/lib/server/room-http";
 import { AskError, askModel } from "@/lib/server/ask-model";
@@ -55,13 +55,13 @@ export async function POST(request: Request) {
 
   try {
     const plan = await askModel(ask.text, ask.weights, ask.beds);
-    if (!plan.understood || plan.pins === null) return json({ plan, pins: null });
+    if (!plan.understood || plan.pins === null) {
+      return json({ plan: { ...plan, reply: describePlan(plan, null) }, pins: null });
+    }
     const resolved = await resolvePins(plan.pins);
-    const reply =
-      resolved.missed.length === 0
-        ? plan.reply
-        : `${plan.reply} Could not find ${resolved.missed.join(", ")}.`;
-    return json({ plan: { ...plan, reply }, pins: resolved.pins });
+    const reply = describePlan(plan, resolved.pins);
+    const missed = resolved.missed.length ? ` Could not find ${resolved.missed.join(", ")}.` : "";
+    return json({ plan: { ...plan, reply: reply + missed }, pins: resolved.pins });
   } catch (error) {
     if (error instanceof AskError) return json({ error: "ask", message: error.message }, error.status);
     throw error;
